@@ -1,2 +1,9 @@
-import GdsPageRenderer from "@/components/GdsPageRenderer";
-export default function Page() { return <GdsPageRenderer slug="gds_representation_services" />; }
+import GdsPageRenderer, { gdsPageMetadata } from "@/components/GdsPageRenderer";
+
+const SLUG = "gds_representation_services";
+
+export const generateMetadata = () => gdsPageMetadata(SLUG);
+
+export default function Page() {
+  return <GdsPageRenderer slug={SLUG} />;
+}

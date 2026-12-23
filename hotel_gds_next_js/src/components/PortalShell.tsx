@@ -4,7 +4,18 @@ import Link from "next/link";
 import { useState } from "react";
 import { Building2, Globe, Menu, Phone, X } from "lucide-react";
 import { useHostContext } from "./UrlProvider";
+import { useSiteMenus } from "./SiteMenuProvider";
 import { cityHref, countryHref, portalHref } from "@/lib/urls";
+
+/** Used only when the API is unreachable; the real list comes from admin "Manage Footer". */
+const FALLBACK_FOOTER_PAGES = [
+  { id: 2, title: "About Us" },
+  { id: 1, title: "Contact Us" },
+  { id: 4, title: "Services" },
+  { id: 5, title: "Refund Policy" },
+  { id: 6, title: "Agreement" },
+  { id: 3, title: "Privacy Policy" },
+] as { id: number; title: string; menu_label?: string }[];
 
 export default function PortalShell({
   activeNav = "home",
@@ -15,6 +26,7 @@ export default function PortalShell({
 }) {
   const [open, setOpen] = useState(false);
   const ctx = useHostContext();
+  const { footer: footerPages } = useSiteMenus();
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -143,12 +155,15 @@ export default function PortalShell({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-6">
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
             <Link href={portalHref(ctx, "/")} className="hover:text-white">Home</Link>
-            <Link href={portalHref(ctx, "/page_content", { page_id: 2 })} className="hover:text-white">About Us</Link>
-            <Link href={portalHref(ctx, "/page_content", { page_id: 1 })} className="hover:text-white">Contact Us</Link>
-            <Link href={portalHref(ctx, "/page_content", { page_id: 4 })} className="hover:text-white">Services</Link>
-            <Link href={portalHref(ctx, "/page_content", { page_id: 5 })} className="hover:text-white">Refund Policy</Link>
-            <Link href={portalHref(ctx, "/page_content", { page_id: 6 })} className="hover:text-white">Agreement</Link>
-            <Link href={portalHref(ctx, "/page_content", { page_id: 3 })} className="hover:text-white">Privacy Policy</Link>
+            {(footerPages.length ? footerPages : FALLBACK_FOOTER_PAGES).map((p) => (
+              <Link
+                key={String(p.id)}
+                href={portalHref(ctx, "/page_content", { page_id: String(p.id) })}
+                className="hover:text-white"
+              >
+                {p.menu_label || p.title}
+              </Link>
+            ))}
             {/* <Link href={portalHref(ctx, "/resources")} className="hover:text-white">Resources</Link> */}
             <Link href={portalHref(ctx, "/gds")} className="hover:text-white">GDS Representation</Link>
             <Link href={countryHref(ctx, "India")} className="hover:text-white">India Hotels</Link>

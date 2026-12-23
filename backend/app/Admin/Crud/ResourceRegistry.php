@@ -2,6 +2,7 @@
 
 namespace App\Admin\Crud;
 
+use App\Admin\Crud\Definitions\Cms;
 use App\Admin\Crud\Definitions\Geo;
 use App\Admin\Crud\Definitions\Hotel;
 use App\Admin\Crud\Definitions\Masters;
@@ -33,7 +34,7 @@ class ResourceRegistry
     {
         if (self::$defs === null) {
             self::$defs = [];
-            foreach ([Masters::definitions(), Geo::definitions(), Hotel::definitions()] as $group) {
+            foreach ([Masters::definitions(), Geo::definitions(), Hotel::definitions(), Cms::definitions()] as $group) {
                 foreach ($group as $def) {
                     self::$defs[$def['key']] = $def;
                 }

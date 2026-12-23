@@ -33,3 +33,44 @@ body {
   margin-top: 1.25rem;
   margin-bottom: 0.5rem;
 }
+
+/* ---- Pages managed in admin "Manage Footer" (tbl_gds_pages): footer + GDS service pages ---- */
+.gds-content h2 { font-size: 1.125rem; }
+.gds-content h3 { font-size: 0.9rem; margin-top: 0; }
+.gds-content a { color: #1d4ed8; font-weight: 600; }
+.gds-content a:hover { text-decoration: underline; }
+.gds-content img { max-width: 100%; height: auto; border-radius: 0.75rem; border: 1px solid #e2e8f0; }
+.gds-content table { border-collapse: collapse; max-width: 100%; }
+.gds-content > * + * { margin-top: 1.1rem; }
+
+.gds-content .gds-note { font-size: 0.75rem; color: #64748b; }
+
+.gds-content ul.gds-checklist { list-style: none; margin-left: 0; }
+.gds-content ul.gds-checklist li { position: relative; padding-left: 1.6rem; margin-bottom: 0.6rem; font-size: 0.875rem; color: #1e293b; }
+.gds-content ul.gds-checklist li::before {
+  content: "\2713"; position: absolute; left: 0; top: 0.05rem; width: 1.05rem; height: 1.05rem; border-radius: 9999px;
+  border: 1.5px solid #059669; color: #059669; font-size: 0.65rem; font-weight: 700; line-height: 0.95rem; text-align: center;
+}
+
+.gds-content .gds-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.75rem; padding: 1.25rem; }
+.gds-content .gds-box > :last-child { margin-bottom: 0; }
+
+.gds-content .gds-provider { background: #fff; border: 1px solid #e2e8f0; border-radius: 0.75rem; padding: 1.25rem; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
+.gds-content .gds-provider > h2 { margin-top: 0; padding-bottom: 0.25rem; }
+.gds-content .gds-provider .gds-region { font-size: 0.75rem; font-weight: 600; color: #d97706; margin-top: -0.4rem; padding-bottom: 0.75rem; border-bottom: 1px dashed #e2e8f0; }
+.gds-content .gds-provider > :last-child { margin-bottom: 0; }
+
+.gds-content table.gds-stats { width: 100%; font-size: 0.875rem; border: 1px solid #e2e8f0; border-radius: 0.75rem; overflow: hidden; }
+.gds-content table.gds-stats td { padding: 0.6rem 1.25rem; border-top: 1px solid #f1f5f9; color: #334155; }
+.gds-content table.gds-stats td:last-child { text-align: right; font-weight: 700; color: #1d4ed8; white-space: nowrap; }
+.gds-content table.gds-stats tr:hover td { background: #f8fafc; }
+
+.gds-content ul.gds-tags { list-style: none; margin-left: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.gds-content ul.gds-tags li {
+  padding: 0.5rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 0.5rem; background: #f8fafc;
+  font-size: 0.75rem; font-weight: 500; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (min-width: 640px) { .gds-content ul.gds-tags { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .gds-content ul.gds-tags.gds-tags-dense { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.gds-content .gds-contact { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 0.75rem; padding: 1.25rem; font-size: 0.875rem; color: #1e293b; }

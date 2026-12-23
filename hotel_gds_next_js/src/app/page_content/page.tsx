@@ -1,84 +1,72 @@
 import type { Metadata } from "next";
 import PortalShell from "@/components/PortalShell";
 import QueryForm from "@/components/QueryForm";
-import { apiFetch, GdsFooterPage, stripHtml } from "@/lib/api";
+import { resolveImageUrl } from "@/lib/api";
+import {
+  cmsMetaDescription,
+  cmsMetaKeywords,
+  cmsMetaTitle,
+  fetchCmsPage,
+  formatContentHtml,
+} from "@/lib/gdsCms";
 import { getServerHostContext } from "@/lib/serverHost";
 import { canonicalFullUrl } from "@/lib/urls";
 
-async function fetchGdsPage(pageId: string): Promise<GdsFooterPage | null> {
-  try {
-    const res = await apiFetch<{ page: GdsFooterPage }>(
-      `/gds/pages/${encodeURIComponent(pageId)}`
-    );
-    return res?.page ?? null;
-  } catch {
-    return null;
-  }
+/**
+ * Footer pages (About Us, Contact Us, Privacy Policy, ...) managed in admin "Manage Footer".
+ * Opened as /page_content?page_id=<id> (legacy URLs) or ?page_id=<seo-url>.
+ */
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+async function pageIdFrom(searchParams: Props["searchParams"]): Promise<string> {
+  const sp = await searchParams;
+  return typeof sp.page_id === "string" && sp.page_id.trim() ? sp.page_id.trim() : "2";
 }
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}): Promise<Metadata> {
-  const sp = await searchParams;
-  const ctx = await getServerHostContext();
-  const pageId = typeof sp.page_id === "string" && sp.page_id.trim() ? sp.page_id.trim() : "2";
-  const page = await fetchGdsPage(pageId);
-
-  const title =
-    page?.meta_title?.trim() ||
-    (page?.title ? `${page.title} | HotelsGDS.com` : "HotelsGDS.com");
-  const description =
-    page?.meta_description?.trim() ||
-    (page?.content ? stripHtml(page.content).slice(0, 160) : undefined);
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const pageId = await pageIdFrom(searchParams);
+  const [ctx, page] = await Promise.all([getServerHostContext(), fetchCmsPage(pageId)]);
 
   return {
-    title,
-    description,
+    title: cmsMetaTitle(page),
+    description: cmsMetaDescription(page),
+    keywords: cmsMetaKeywords(page),
     alternates: {
       canonical: canonicalFullUrl(ctx, null, "/page_content", { page_id: pageId }),
     },
   };
 }
 
-function formatContentHtml(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  if (/<(p|div|table|ul|ol|h[1-6]|br)\b/i.test(trimmed)) {
-    return trimmed;
-  }
-  return trimmed
-    .split(/\r?\n\r?\n+/)
-    .map((para) => `<p>${para.replace(/\r?\n/g, "<br />")}</p>`)
-    .join("");
-}
-
-export default async function PageContent({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const sp = await searchParams;
-  const pageId = typeof sp.page_id === "string" && sp.page_id.trim() ? sp.page_id.trim() : "2";
-  const page = await fetchGdsPage(pageId);
+export default async function PageContent({ searchParams }: Props) {
+  const pageId = await pageIdFrom(searchParams);
+  const page = await fetchCmsPage(pageId);
 
   const heading = page?.heading || page?.title || "Page Information";
-  const contentHtml = page?.content ? formatContentHtml(page.content) : "";
+  const contentHtml = formatContentHtml(page?.content);
+  const image = page?.image ? resolveImageUrl(page.image) : null;
+  const isContactPage = pageId === "1" || page?.id === 1 || page?.slug === "contact-us";
 
   return (
     <PortalShell>
       <section className="bg-slate-900 text-white py-10 border-b border-slate-800">
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
           <h1 className="text-3xl font-extrabold">{heading}</h1>
+          {page?.subtitle && <p className="text-sm text-slate-300 mt-2">{page.subtitle}</p>}
         </div>
       </section>
       <section className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8">
         {page ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm text-slate-700 leading-relaxed">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm text-slate-700 leading-relaxed space-y-6">
+            {image && (
+              <img
+                src={image}
+                alt={heading}
+                className="w-full max-h-[420px] object-cover rounded-xl border border-slate-200"
+              />
+            )}
             {contentHtml ? (
               <div
-                className="prose-html text-sm sm:text-base overflow-x-auto"
+                className="prose-html gds-content text-sm sm:text-base overflow-x-auto"
                 dangerouslySetInnerHTML={{ __html: contentHtml }}
               />
             ) : (
@@ -90,7 +78,7 @@ export default async function PageContent({
             This page is unavailable or inactive, or the backend API could not be reached.
           </div>
         )}
-        {pageId === "1" && (
+        {isContactPage && (
           <div className="max-w-2xl">
             <QueryForm title="Send Message to HotelsGDS" />
           </div>

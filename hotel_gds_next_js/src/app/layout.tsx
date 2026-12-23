@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { getServerHostContext } from "@/lib/serverHost";
 import { UrlProvider } from "@/components/UrlProvider";
+import { SiteMenuProvider } from "@/components/SiteMenuProvider";
+import { fetchSiteMenus } from "@/lib/gdsCms";
 
 export const metadata: Metadata = {
   title: "HotelsGDS.com | Global Hotel Reservations, Microsites & GDS Representation",
@@ -14,11 +16,13 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const hostContext = await getServerHostContext();
+  const [hostContext, menus] = await Promise.all([getServerHostContext(), fetchSiteMenus()]);
   return (
     <html lang="en">
       <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
-        <UrlProvider value={hostContext}>{children}</UrlProvider>
+        <UrlProvider value={hostContext}>
+          <SiteMenuProvider value={menus}>{children}</SiteMenuProvider>
+        </UrlProvider>
       </body>
     </html>
   );

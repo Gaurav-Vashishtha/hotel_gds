@@ -1,2 +1,9 @@
-import GdsPageRenderer from "@/components/GdsPageRenderer";
-export default function Page() { return <GdsPageRenderer slug="Galileo_Distribution_List" />; }
+import GdsPageRenderer, { gdsPageMetadata } from "@/components/GdsPageRenderer";
+
+const SLUG = "Galileo_Distribution_List";
+
+export const generateMetadata = () => gdsPageMetadata(SLUG);
+
+export default function Page() {
+  return <GdsPageRenderer slug={SLUG} />;
+}

@@ -4,6 +4,10 @@ export const API_BASE =
   typeof window === "undefined"
     ? process.env.API_BASE_INTERNAL || "http://127.0.0.1:8000/api/v1"
     : process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000/api/v1";
+// export const API_BASE =
+//   typeof window === "undefined"
+//     ? process.env.API_BASE_INTERNAL || "https://aahr.info/admin/api/v1"
+//     : process.env.NEXT_PUBLIC_API_BASE || "https://aahr.info/admin/api/v1";
 
 export type ApiFetchInit = RequestInit & {
   /** Cache the GET response on the Next.js server for this many seconds (default: no cache). */
@@ -217,11 +221,20 @@ export function packageBookingLink(
   return { href: micrositeHref("/query", hotelRef, { package: pkg.fld_travelpartner }, ctx), external: false };
 }
 
+/** A page managed from admin "Manage Footer" (tbl_gds_pages): footer page or GDS service page. */
 export interface GdsFooterPage {
   id: number | string | null;
   title: string;
   heading: string;
-  content: string;
+  subtitle?: string | null;
+  menu_label?: string;
+  slug?: string | null;
+  section?: "footer" | "gds" | string;
+  show_in_menu?: boolean;
+  sort_order?: number;
+  image?: string | null;
+  /** Present on single-page responses (and listings requested with_content=1). */
+  content?: string;
   meta_title?: string | null;
   meta_description?: string | null;
   meta_keywords?: string | null;

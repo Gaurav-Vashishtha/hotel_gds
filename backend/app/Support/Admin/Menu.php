@@ -79,6 +79,17 @@ class Menu
                 self::res('Travel Packages', 'packages', null, null, 'briefcase'),
             ])];
 
+            $isPages = fn (?string $section) => request()->route('resource') === 'gds-pages' && request()->routeIs('admin.res.*')
+                && (string) request('section', '') === (string) $section;
+            $groups[] = ['key' => 'cms', 'label' => 'Manage Footer', 'icon' => 'document', 'items' => array_filter([
+                self::route('All Pages', 'admin.res.index', ['resource' => 'gds-pages'], 'list', [], null,
+                    fn () => request()->route('resource') === 'gds-pages' && !in_array((string) request('section', ''), ['footer', 'gds'], true)),
+                self::route('Footer Pages', 'admin.res.index', ['resource' => 'gds-pages', 'section' => 'footer'], 'document', [], null, fn () => $isPages('footer')),
+                self::route('GDS Service Pages', 'admin.res.index', ['resource' => 'gds-pages', 'section' => 'gds'], 'globe', [], null, fn () => $isPages('gds')),
+                self::route('Add New Page', 'admin.res.create', ['resource' => 'gds-pages'], 'plus', [], null,
+                    fn () => request()->route('resource') === 'gds-pages' && request()->routeIs('admin.res.create')),
+            ])];
+
             $masters = [];
             foreach (ResourceRegistry::menuMasters() as $key => [$label, $icon]) {
                 $masters[] = self::res($label, $key, null, null, $icon);

@@ -36,6 +36,10 @@ interface DealsApiResp {
       room_name?: string;
     }>;
   } & PageMeta;
+  /** The city the list is filtered by (null = all cities). */
+  city?: { fld_id: number; fld_city: string } | null;
+  /** Admin -> Cities -> "Show in deals menu", in "Deals menu order". */
+  menu_cities?: { fld_id: number; fld_city: string; deal_count: number }[];
 }
 
 export default async function DealsPage({
@@ -50,6 +54,8 @@ export default async function DealsPage({
 
   let deals: DealsApiResp["deals"]["data"] = [];
   let meta: PageMeta | null = null;
+  let menuCities: NonNullable<DealsApiResp["menu_cities"]> = [];
+  let activeCity: DealsApiResp["city"] = null;
   try {
     const qs = new URLSearchParams();
     if (city) qs.set("city", city);
@@ -57,6 +63,8 @@ export default async function DealsPage({
     const res = await apiFetch<DealsApiResp>(`/deals${qs.toString() ? `?${qs}` : ""}`);
     deals = res.deals?.data || [];
     meta = res.deals ?? null;
+    menuCities = res.menu_cities ?? [];
+    activeCity = res.city ?? null;
   } catch {
     deals = [];
   }
@@ -68,7 +76,9 @@ export default async function DealsPage({
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
             <Tag className="w-4 h-4" /> Special Offers
           </div>
-          <h1 className="text-3xl font-extrabold">Hotel Deals &amp; Last Minute Offers</h1>
+          <h1 className="text-3xl font-extrabold">
+            Hotel Deals &amp; Last Minute Offers{activeCity ? ` in ${activeCity.fld_city}` : ""}
+          </h1>
           <p className="text-sm text-slate-300">
             Exclusive discounted packages and seasonal rates across HotelsGDS properties.
           </p>
@@ -76,9 +86,51 @@ export default async function DealsPage({
       </section>
 
       <section id="deals" className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-8 scroll-mt-20">
+        {menuCities.length > 0 && (
+          <nav aria-label="Deals by city" className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1">Deals by city:</span>
+            <Link
+              href="/deals#deals"
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                !city
+                  ? "bg-amber-500 border-amber-500 text-slate-950"
+                  : "bg-white border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700"
+              }`}
+            >
+              All Cities
+            </Link>
+            {menuCities.map((c) => {
+              const active = activeCity?.fld_id === c.fld_id;
+              return (
+                <Link
+                  key={c.fld_id}
+                  href={`/deals?city=${encodeURIComponent(c.fld_city)}#deals`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                    active
+                      ? "bg-amber-500 border-amber-500 text-slate-950"
+                      : "bg-white border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700"
+                  }`}
+                >
+                  {c.fld_city}
+                  <span className={`ml-1 ${active ? "text-slate-800" : "text-slate-400"}`}>({c.deal_count})</span>
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+
         {deals.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500 text-sm">
-            No active deals found at the moment.
+          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500 text-sm space-y-3">
+            <p>
+              {city
+                ? `No active deals in ${activeCity?.fld_city || city} at the moment.`
+                : "No active deals found at the moment."}
+            </p>
+            {city && (
+              <Link href="/deals#deals" className="inline-block text-blue-700 font-semibold hover:underline">
+                See deals in all cities
+              </Link>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

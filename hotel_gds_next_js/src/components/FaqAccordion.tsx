@@ -28,7 +28,7 @@ export default function FaqAccordion({
   const amenityText = amenities.length ? amenities.slice(0, 10).join(", ") : "modern hospitality amenities";
   const roomText = roomTypes.length ? Array.from(new Set(roomTypes)).join(", ") : "comfortable guest rooms and suites";
 
-  // Default questions shown when the hotel has no active FAQs in the backend
+  // Static questions shown on every hotel page
   // (same set as the legacy HotelsGDS microsite includes/faq.php).
   const defaultFaqs: Array<{ q: string; a: string }> = [
     {
@@ -89,23 +89,30 @@ export default function FaqAccordion({
     },
   ];
 
-  // Only backend FAQs that actually have a question; fall back to the defaults otherwise.
-  const backendFaqs = (faqs ?? []).filter((item) => stripHtml(item.fld_question).trim() !== "");
+  // The static questions always come first; FAQs added in the admin are appended after them.
+  // Admin FAQs with an empty question, or one identical to a static question, are skipped.
+  const normalize = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  const staticQuestions = new Set(defaultFaqs.map((item) => normalize(item.q)));
 
-  const items =
-    backendFaqs.length > 0
-      ? backendFaqs.map((item, idx) => ({
-          key: item.fld_id ?? idx,
-          q: stripHtml(item.fld_question),
-          a: item.fld_answer || "",
-          isHtml: true,
-        }))
-      : defaultFaqs.map((item, idx) => ({
-          key: `default-${idx}`,
-          q: item.q,
-          a: item.a,
-          isHtml: false,
-        }));
+  const backendFaqs = (faqs ?? []).filter((item) => {
+    const q = normalize(stripHtml(item.fld_question ?? ""));
+    return q !== "" && !staticQuestions.has(q);
+  });
+
+  const items = [
+    ...defaultFaqs.map((item, idx) => ({
+      key: `default-${idx}`,
+      q: item.q,
+      a: item.a,
+      isHtml: false,
+    })),
+    ...backendFaqs.map((item, idx) => ({
+      key: `admin-${item.fld_id ?? idx}`,
+      q: stripHtml(item.fld_question),
+      a: item.fld_answer || "",
+      isHtml: true,
+    })),
+  ];
 
   return (
     <div className="space-y-3">

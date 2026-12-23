@@ -38,6 +38,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/room/{roomId}', [GdsApiController::class, 'roomDetail'])->whereNumber('roomId');
         Route::get('/geo/country/{name?}', [GdsApiController::class, 'country']);
         Route::get('/geo/state/{name?}', [GdsApiController::class, 'state']);
+        Route::get('/geo/city/{name}/hotels', [GdsApiController::class, 'cityHotelLinks']);
         Route::get('/geo/city/{name?}', [GdsApiController::class, 'city']);
         Route::get('/geo/location', [GdsApiController::class, 'location']);
         Route::get('/pages/{pageId?}', [GdsApiController::class, 'gdsPage']);

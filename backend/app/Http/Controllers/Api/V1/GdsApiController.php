@@ -590,22 +590,15 @@ class GdsApiController extends Controller
         ]);
     }
 
+    /** Hotel cards shown on a city page; the rest are listed by name (see cityHotelLinks). */
+    private const CITY_CARD_LIMIT = 20;
+
+    /** Hotels shown per star group ("Top 5 Star Hotels in ..."). */
+    private const CITY_STAR_LIMIT = 8;
+
     public function city(Request $request, ?string $name = null)
     {
-        $raw = $name ?: $request->input('city') ?: $request->input('name') ?: '';
-        $cityId = (int) $request->input('id', 0);
-        $clean = str_replace('-', ' ', trim((string) $raw));
-
-        $city = null;
-        if ($cityId > 0) {
-            $city = DB::table('tbl_city')->where('fld_status', 1)->where('fld_id', $cityId)->first();
-        } elseif ($clean !== '') {
-            $city = DB::table('tbl_city')->where('fld_status', 1)->where('fld_city', 'like', $clean)->first()
-                ?? DB::table('tbl_city')->where('fld_status', 1)->where('fld_city', 'like', "%{$clean}%")->first();
-        } else {
-            $city = DB::table('tbl_city')->where('fld_status', 1)->where('fld_ismenu', 1)->orderBy('fld_sorting_order')->first();
-        }
-
+        $city = $this->resolveCity($request, $name);
         if (!$city) {
             return response()->json(['message' => 'City not found'], 404);
         }
@@ -613,53 +606,54 @@ class GdsApiController extends Controller
         $state = DB::table('tbl_state')->where('fld_status', '1')->where('fld_id', $city->fld_state_id)->first();
         $country = $state ? DB::table('tbl_country')->where('fld_status', '1')->where('fld_id', $state->fld_country_id)->first() : null;
 
+        // light list of every hotel of the city (no big text columns): used for counts, star groups and the first cards
+        $allHotels = $this->cityHotelsQuery((int) $city->fld_id)
+            ->get(['fld_id', 'fld_hotelname', 'fld_seourl', 'fld_starrating', 'fld_location', 'fld_city', 'fld_logo']);
+
         $locations = LegacyHelper::whereActive(
             DB::table('tbl_location')->where('fld_cityid', $city->fld_id),
             'tbl_location'
         )->orderBy('fld_name')->get();
-        foreach ($locations as $loc) {
-            $loc->hotel_count = DB::table('tbl_hotel_info')
-                ->where('fld_status', 1)
-                ->whereRaw('FIND_IN_SET(?, fld_location)', [$loc->fld_id])
-                ->count();
-        }
-
-        $locMap = $locations->pluck('fld_name', 'fld_id')->all();
-
-        $allHotels = DB::table('tbl_hotel_info')
-            ->where('fld_status', 1)
-            ->whereRaw('FIND_IN_SET(?, fld_city)', [$city->fld_id])
-            ->orderBy('fld_ranking')
-            ->orderBy('fld_hotelname')
-            ->get();
-
-        $enriched = $this->enrichHotels($allHotels);
-        foreach ($enriched as $h) {
-            $lIds = LegacyHelper::parseCommaIds($h->fld_location ?? '');
-            $h->location_name = $locMap[$lIds[0] ?? 0] ?? '';
-        }
-
-        $byStar = [
-            '5_star' => [],
-            '4_star' => [],
-            '3_star' => [],
-            '2_star' => [],
-            'budget' => [],
-        ];
-        foreach ($enriched as $h) {
-            $sr = (string) ($h->fld_starrating ?? '');
-            if (in_array($sr, ['8', '9', '5', '5D'], true)) {
-                $byStar['5_star'][] = $h;
-            } elseif (in_array($sr, ['6', '7', '4', '4D'], true)) {
-                $byStar['4_star'][] = $h;
-            } elseif (in_array($sr, ['4', '5', '3', '3D'], true)) {
-                $byStar['3_star'][] = $h;
-            } elseif (in_array($sr, ['2', '3'], true)) {
-                $byStar['2_star'][] = $h;
-            } else {
-                $byStar['budget'][] = $h;
+        $locCounts = [];
+        foreach ($allHotels as $h) {
+            foreach (array_unique(LegacyHelper::parseCommaIds($h->fld_location ?? '')) as $lid) {
+                $locCounts[$lid] = ($locCounts[$lid] ?? 0) + 1;
             }
         }
+        foreach ($locations as $loc) {
+            $loc->hotel_count = $locCounts[$loc->fld_id] ?? 0;
+        }
+        $locMap = $locations->pluck('fld_name', 'fld_id')->all();
+
+        $byStar = ['5_star' => [], '4_star' => [], '3_star' => [], '2_star' => [], 'budget' => []];
+        foreach ($allHotels as $h) {
+            $group = $this->starGroup((string) ($h->fld_starrating ?? ''));
+            if (count($byStar[$group]) < self::CITY_STAR_LIMIT) {
+                $byStar[$group][] = $h;
+            }
+        }
+        $cards = $allHotels->take(self::CITY_CARD_LIMIT)->all();
+
+        // enrich (price, description, stars) only the hotels actually shown as cards
+        $shown = collect($cards)->merge(array_merge(...array_values($byStar)))->keyBy('fld_id');
+        $enriched = collect($this->enrichHotels($shown->values()))->keyBy('fld_id');
+        $card = function ($h) use ($enriched, $locMap) {
+            $e = $enriched[$h->fld_id] ?? $h;
+            $lIds = LegacyHelper::parseCommaIds($e->fld_location ?? '');
+
+            return [
+                'fld_id' => (int) $e->fld_id,
+                'fld_hotelname' => $e->fld_hotelname,
+                'fld_seourl' => $e->fld_seourl,
+                'fld_logo' => $e->fld_logo,
+                'fld_starrating' => $e->fld_starrating,
+                'star_info' => $e->star_info ?? null,
+                'starting_price' => $e->starting_price ?? null,
+                'city_name' => $e->city_name ?? null,
+                'location_name' => $locMap[$lIds[0] ?? 0] ?? '',
+                'short_description' => mb_substr(trim(preg_replace('/\s+/u', ' ', html_entity_decode((string) ($e->short_description ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? ''), 0, 400),
+            ];
+        };
 
         $attractions = LegacyHelper::whereActive(
             DB::table('tbl_attrac_citywise')->where('fld_cityid', $city->fld_id),
@@ -669,16 +663,145 @@ class GdsApiController extends Controller
             ? DB::table('tbl_pages')->where('fld_city_id', $city->fld_id)->where('fld_status', '1')->get()
             : collect();
 
-        return response()->json([
+        $cityCounts = $this->cityHotelCounts();
+
+        return $this->json([
             'city' => $city,
             'state' => $state,
             'country' => $country,
             'locations' => $locations,
-            'hotels' => $enriched,
-            'hotels_by_star' => $byStar,
+            'total_hotels' => $allHotels->count(),
+            'hotels' => array_map($card, $cards),
+            'hotels_by_star' => array_map(fn ($group) => array_map($card, $group), $byStar),
+            // the other hotels are listed by name, loaded separately: GET /gds/geo/city/{name}/hotels?offset=20
+            'more_hotels' => max(0, $allHotels->count() - self::CITY_CARD_LIMIT),
             'attractions' => $attractions,
             'city_pages' => $cityPages,
+            // city switcher: popular (menu) cities + other cities of this state, only cities that have hotels
+            'popular_cities' => DB::table('tbl_city')->where('fld_status', 1)->where('fld_ismenu', 1)
+                ->whereIn('fld_id', array_keys($cityCounts))
+                ->orderBy('fld_sorting_order')->orderBy('fld_city')->get(['fld_id', 'fld_city'])
+                ->map(fn ($c) => ['fld_id' => (int) $c->fld_id, 'fld_city' => trim($c->fld_city)])->values(),
+            'state_cities' => $state ? $this->stateCitiesWithHotels((int) $state->fld_id, $cityCounts) : [],
         ]);
+    }
+
+    /**
+     * Hotels of a city listed by name only (the "Quick Online Hotels Booking Links" block).
+     * GET /gds/geo/city/{name}/hotels?offset=20
+     */
+    public function cityHotelLinks(Request $request, string $name)
+    {
+        $city = $this->resolveCity($request, $name);
+        if (!$city) {
+            return response()->json(['message' => 'City not found'], 404);
+        }
+        $offset = max(0, (int) $request->input('offset', 0));
+
+        $hotels = $this->cityHotelsQuery((int) $city->fld_id)
+            ->offset($offset)->limit(20000)
+            ->get(['fld_id', 'fld_hotelname', 'fld_seourl'])
+            ->map(fn ($h) => ['fld_id' => (int) $h->fld_id, 'fld_hotelname' => trim((string) $h->fld_hotelname), 'fld_seourl' => $h->fld_seourl]);
+
+        return $this->json(['city' => trim($city->fld_city), 'offset' => $offset, 'hotels' => $hotels]);
+    }
+
+    /** Active hotels of a city in display order. */
+    private function cityHotelsQuery(int $cityId)
+    {
+        return DB::table('tbl_hotel_info')
+            ->where('fld_status', 1)
+            ->whereRaw('FIND_IN_SET(?, fld_city)', [$cityId])
+            ->orderBy('fld_ranking')
+            ->orderBy('fld_hotelname');
+    }
+
+    /**
+     * City from ?id=, a name / slug ("new-delhi"), or the first menu city (Goa) by default.
+     * Some cities exist twice (e.g. "Kolhapur" and "Kolhapur "): the one with the most hotels wins.
+     */
+    private function resolveCity(Request $request, ?string $name)
+    {
+        $raw = $name ?: $request->input('city') ?: $request->input('name') ?: '';
+        $cityId = (int) $request->input('id', 0);
+        $clean = trim(str_replace('-', ' ', trim((string) $raw)));
+
+        if ($cityId > 0) {
+            return DB::table('tbl_city')->where('fld_status', 1)->where('fld_id', $cityId)->first();
+        }
+        if ($clean === '') {
+            return DB::table('tbl_city')->where('fld_status', 1)->where('fld_ismenu', 1)->orderBy('fld_sorting_order')->first();
+        }
+
+        $matches = DB::table('tbl_city')->where('fld_status', 1)->whereRaw('TRIM(fld_city) LIKE ?', [$clean])->get();
+        if ($matches->isEmpty()) {
+            $matches = DB::table('tbl_city')->where('fld_status', 1)->where('fld_city', 'like', "%{$clean}%")->limit(1)->get();
+        }
+        if ($matches->count() > 1) {
+            $counts = $this->cityHotelCounts();
+            $matches = $matches->sortByDesc(fn ($c) => [(int) $c->fld_ismenu, $counts[$c->fld_id] ?? 0])->values();
+        }
+
+        return $matches->first();
+    }
+
+    /** city id => number of active hotels (hotels can list several cities). Cached for 10 minutes. */
+    private function cityHotelCounts(): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember('gds.city_hotel_counts', 600, function () {
+            $counts = [];
+            foreach (DB::table('tbl_hotel_info')->where('fld_status', 1)->pluck('fld_city') as $csv) {
+                foreach (array_unique(LegacyHelper::parseCommaIds((string) $csv)) as $id) {
+                    $counts[$id] = ($counts[$id] ?? 0) + 1;
+                }
+            }
+
+            return $counts;
+        });
+    }
+
+    private function starGroup(string $rating): string
+    {
+        return match (true) {
+            in_array($rating, ['8', '9', '5', '5D'], true) => '5_star',
+            in_array($rating, ['6', '7', '4', '4D'], true) => '4_star',
+            in_array($rating, ['3', '3D'], true) => '3_star',
+            $rating === '2' => '2_star',
+            default => 'budget',
+        };
+    }
+
+    /** JSON that survives legacy rows with broken UTF-8 (they used to turn the whole response into a 500). */
+    private function json(array $data, int $status = 200)
+    {
+        return response()->json($data, $status, [], JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * Active cities of a state that have at least one active hotel, with their hotel count.
+     * Duplicate names ("Kolhapur" / "Kolhapur ") are listed once: the one with the most hotels.
+     */
+    private function stateCitiesWithHotels(int $stateId, array $counts): array
+    {
+        if (!$counts) {
+            return [];
+        }
+        $byName = [];
+        $rows = DB::table('tbl_city')->where('fld_status', 1)->where('fld_state_id', $stateId)
+            ->whereIn('fld_id', array_keys($counts))
+            ->get(['fld_id', 'fld_city']);
+        foreach ($rows as $c) {
+            $label = trim((string) $c->fld_city);
+            $key = mb_strtolower($label);
+            $n = $counts[$c->fld_id] ?? 0;
+            if ($label === '' || (isset($byName[$key]) && $byName[$key]['hotel_count'] >= $n)) {
+                continue;
+            }
+            $byName[$key] = ['fld_id' => (int) $c->fld_id, 'fld_city' => $label, 'hotel_count' => $n];
+        }
+        uasort($byName, fn ($a, $b) => strcasecmp($a['fld_city'], $b['fld_city']));
+
+        return array_values($byName);
     }
 
     public function location(Request $request)
@@ -780,7 +903,10 @@ class GdsApiController extends Controller
     }
 
     /**
-     * Fetch active footer / informational pages from tbl_gds_pages.
+     * Footer pages and GDS service pages managed from admin "Manage Footer" (tbl_gds_pages).
+     *
+     * GET /gds/pages                      all published pages (optional ?section=footer|gds, ?menu=1)
+     * GET /gds/pages/{id or seo-url}      one published page
      */
     public function gdsPage(Request $request, ?string $pageId = null)
     {
@@ -788,43 +914,50 @@ class GdsApiController extends Controller
             return response()->json(['message' => 'tbl_gds_pages table not found'], 404);
         }
 
-        $idCol = LegacyHelper::firstColumn('tbl_gds_pages', ['fld_id', 'id', 'page_id']);
-        $titleCol = LegacyHelper::firstColumn('tbl_gds_pages', [
-            'fld_title', 'fld_page_title', 'fld_page_name', 'fld_name', 'fld_heading',
-            'title', 'page_title', 'page_name', 'name',
-        ]);
-        $headingCol = LegacyHelper::firstColumn('tbl_gds_pages', [
-            'fld_heading', 'fld_page_heading', 'fld_title', 'fld_page_title', 'fld_page_name',
-            'heading', 'title',
-        ]);
-        $contentCol = LegacyHelper::firstColumn('tbl_gds_pages', [
-            'fld_description', 'fld_content', 'fld_contents', 'fld_page_content', 'fld_details',
-            'description', 'content', 'contents', 'page_content', 'details',
-        ]);
-        $metaTitleCol = LegacyHelper::firstColumn('tbl_gds_pages', ['fld_metatitle', 'fld_meta_title', 'meta_title']);
-        $metaDescCol = LegacyHelper::firstColumn('tbl_gds_pages', ['fld_metadesc', 'fld_meta_description', 'meta_description']);
-        $metaKeyCol = LegacyHelper::firstColumn('tbl_gds_pages', ['fld_metakeyword', 'fld_meta_keywords', 'meta_keywords']);
-        $publishCol = LegacyHelper::firstColumn('tbl_gds_pages', ['fld_webpublish', 'webpublish']);
-        $slugCol = LegacyHelper::firstColumn('tbl_gds_pages', ['fld_seo_url', 'fld_seourl', 'fld_slug', 'slug', 'seo_url']);
+        $col = fn (array $candidates) => LegacyHelper::firstColumn('tbl_gds_pages', $candidates);
+        $idCol = $col(['fld_id', 'id', 'page_id']);
+        $titleCol = $col(['fld_title', 'fld_page_title', 'fld_page_name', 'fld_name', 'title', 'page_title', 'name']);
+        $headingCol = $col(['fld_heading', 'fld_page_heading', 'heading']);
+        $subtitleCol = $col(['fld_subtitle', 'fld_sub_title']);
+        $labelCol = $col(['fld_menu_label']);
+        $contentCol = $col(['fld_description', 'fld_content', 'fld_contents', 'fld_page_content', 'fld_details', 'description', 'content']);
+        $imageCol = $col(['fld_image']);
+        $metaTitleCol = $col(['fld_metatitle', 'fld_meta_title', 'meta_title']);
+        $metaDescCol = $col(['fld_metadesc', 'fld_meta_description', 'meta_description']);
+        $metaKeyCol = $col(['fld_metakeyword', 'fld_meta_keywords', 'meta_keywords']);
+        $publishCol = $col(['fld_webpublish', 'webpublish']);
+        $slugCol = $col(['fld_seo_url', 'fld_seourl', 'fld_slug', 'slug', 'seo_url']);
+        $sectionCol = $col(['fld_section']);
+        $menuCol = $col(['fld_show_in_menu']);
+        $sortCol = $col(['fld_sort_order']);
 
-        $formatRow = function ($row) use ($idCol, $titleCol, $headingCol, $contentCol, $metaTitleCol, $metaDescCol, $metaKeyCol) {
-            $title = LegacyHelper::unescapeLegacyHtml((string) ($titleCol ? ($row->{$titleCol} ?? '') : ''));
-            $heading = LegacyHelper::unescapeLegacyHtml((string) ($headingCol ? ($row->{$headingCol} ?? '') : '')) ?: $title;
-            $content = LegacyHelper::unescapeLegacyHtml((string) ($contentCol ? ($row->{$contentCol} ?? '') : ''));
+        $get = fn ($row, ?string $c) => $c ? ($row->{$c} ?? null) : null;
+        // plain-text columns may hold HTML entities (the table is latin1)
+        $text = fn ($v) => trim(html_entity_decode(LegacyHelper::unescapeLegacyHtml((string) ($v ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+        $formatRow = function ($row) use ($get, $text, $idCol, $titleCol, $headingCol, $subtitleCol, $labelCol, $contentCol, $imageCol,
+            $metaTitleCol, $metaDescCol, $metaKeyCol, $slugCol, $sectionCol, $menuCol, $sortCol) {
+            $title = $text($get($row, $titleCol));
 
             return [
-                'id' => $idCol ? ($row->{$idCol} ?? null) : null,
+                'id' => $get($row, $idCol),
                 'title' => $title,
-                'heading' => $heading,
-                'content' => $content,
-                'meta_title' => $metaTitleCol ? ($row->{$metaTitleCol} ?? null) : null,
-                'meta_description' => $metaDescCol ? ($row->{$metaDescCol} ?? null) : null,
-                'meta_keywords' => $metaKeyCol ? ($row->{$metaKeyCol} ?? null) : null,
+                'heading' => $text($get($row, $headingCol)) ?: $title,
+                'subtitle' => $text($get($row, $subtitleCol)) ?: null,
+                'menu_label' => $text($get($row, $labelCol)) ?: $title,
+                'slug' => $get($row, $slugCol) ?: null,
+                'section' => $get($row, $sectionCol) ?: 'footer',
+                'show_in_menu' => $menuCol ? (string) $get($row, $menuCol) === '1' : true,
+                'sort_order' => (int) $get($row, $sortCol),
+                'image' => $get($row, $imageCol) ?: null,
+                'content' => LegacyHelper::unescapeLegacyHtml((string) $get($row, $contentCol)),
+                'meta_title' => $text($get($row, $metaTitleCol)) ?: null,
+                'meta_description' => $text($get($row, $metaDescCol)) ?: null,
+                'meta_keywords' => $text($get($row, $metaKeyCol)) ?: null,
             ];
         };
 
-        // tbl_gds_pages has no status management (legacy rows keep fld_status = '0'), and the
-        // live HotelsGDS site (page_content.php) shows every row, so fld_status is not filtered here.
+        // fld_status is legacy and unmanaged (most rows hold '0'); publishing is controlled by fld_webpublish.
         $query = DB::table('tbl_gds_pages');
         if ($publishCol) {
             $query->where($publishCol, '1');
@@ -835,9 +968,9 @@ class GdsApiController extends Controller
             if (ctype_digit($target) && $idCol) {
                 $query->where($idCol, (int) $target);
             } elseif ($slugCol) {
-                $query->where($slugCol, $target);
-            } elseif ($idCol) {
-                $query->where($idCol, $target);
+                $query->whereRaw('LOWER(`'.$slugCol.'`) = ?', [mb_strtolower($target)]);
+            } else {
+                return response()->json(['message' => 'Page not found'], 404);
             }
 
             $row = $query->first();
@@ -848,12 +981,25 @@ class GdsApiController extends Controller
             return response()->json(['page' => $formatRow($row)]);
         }
 
+        if ($sectionCol && in_array($request->input('section'), ['footer', 'gds'], true)) {
+            $query->where($sectionCol, $request->input('section'));
+        }
+        if ($menuCol && $request->boolean('menu')) {
+            $query->where($menuCol, '1');
+        }
+        if ($sortCol) {
+            $query->orderBy($sortCol);
+        }
         if ($idCol) {
             $query->orderBy($idCol);
         }
 
-        return response()->json([
-            'pages' => $query->get()->map($formatRow)->values(),
-        ]);
+        $pages = $query->get()->map($formatRow);
+        // listings are for menus: leave the (large) HTML out unless asked for
+        if (!$request->boolean('with_content')) {
+            $pages = $pages->map(fn ($p) => array_diff_key($p, ['content' => true]));
+        }
+
+        return response()->json(['pages' => $pages->values()]);
     }
 }

@@ -316,8 +316,30 @@ class PublicDataController extends Controller
             ->select('d.*', 'h.fld_hotelname', 'h.fld_address', 'h.fld_city', 'h.fld_seourl', 'h.fld_logo', 'h.fld_starrating', 'rt.fld_roomtype as room_name');
         LegacyHelper::whereActiveDeal($query, 'd');
 
-        if ($request->filled('city')) {
-            $city = DB::table('tbl_city')->where('fld_status', 1)->where('fld_city', 'like', '%'.trim($request->input('city')).'%')->first();
+        // deals menu: cities ticked "Show in deals menu" (admin -> Cities), in "Deals menu order", with their deal counts
+        $dealCityCounts = [];
+        foreach ((clone $query)->pluck('h.fld_city') as $csv) {
+            foreach (array_unique(LegacyHelper::parseCommaIds((string) $csv)) as $cid) {
+                $dealCityCounts[$cid] = ($dealCityCounts[$cid] ?? 0) + 1;
+            }
+        }
+        $menuCities = DB::table('tbl_city')->where('fld_status', 1)->where('fld_ismenu_deal', 1)
+            ->orderBy('fld_sorting_order_deal')->orderBy('fld_city')
+            ->get(['fld_id', 'fld_city'])
+            ->map(fn ($c) => ['fld_id' => (int) $c->fld_id, 'fld_city' => trim($c->fld_city), 'deal_count' => $dealCityCounts[$c->fld_id] ?? 0])
+            ->values();
+
+        $city = null;
+        if ($request->filled('city_id')) {
+            $city = DB::table('tbl_city')->where('fld_status', 1)->where('fld_id', (int) $request->input('city_id'))->first();
+        } elseif ($request->filled('city')) {
+            $name = trim(str_replace('-', ' ', (string) $request->input('city')));
+            // exact name first ("Goa"), then a partial match
+            $city = DB::table('tbl_city')->where('fld_status', 1)->whereRaw('TRIM(fld_city) LIKE ?', [$name])
+                ->orderByDesc('fld_ismenu_deal')->first()
+                ?? DB::table('tbl_city')->where('fld_status', 1)->where('fld_city', 'like', '%'.$name.'%')->first();
+        }
+        if ($request->filled('city') || $request->filled('city_id')) {
             if ($city) {
                 $query->whereRaw('FIND_IN_SET(?, h.fld_city)', [$city->fld_id]);
             } else {
@@ -331,7 +353,12 @@ class PublicDataController extends Controller
         $deals = $query->orderBy('d.fld_ranking')->paginate(20);
         $cms = DB::table('tbl_hotel_contents')->where('fld_svid', 10)->first();
 
-        return response()->json(['deals' => $deals, 'cms' => $cms]);
+        return response()->json([
+            'deals' => $deals,
+            'cms' => $cms,
+            'city' => $city ? ['fld_id' => (int) $city->fld_id, 'fld_city' => trim($city->fld_city)] : null,
+            'menu_cities' => $menuCities,
+        ]);
     }
 
     public function packages(Request $request)

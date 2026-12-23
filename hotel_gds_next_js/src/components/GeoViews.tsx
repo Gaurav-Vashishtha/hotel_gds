@@ -13,6 +13,8 @@ import {
   toSlug,
 } from "@/lib/urls";
 import PortalShell from "./PortalShell";
+import CitySwitcher from "./CitySwitcher";
+import CityHotelLinks from "./CityHotelLinks";
 import MapEmbed from "./MapEmbed";
 import StarRating from "./StarRating";
 import QueryForm from "./QueryForm";
@@ -68,6 +70,12 @@ export interface CityResp {
   };
   attractions: { fld_id: number; fld_details?: string }[];
   city_pages?: { fld_id: number; fld_title: string; fld_sub_title?: string; fld_description?: string }[];
+  /** Hotels not shown as cards; listed by name by CityHotelLinks. */
+  more_hotels?: number;
+  /** Popular (menu) cities, shown as quick-switch buttons like the country page. */
+  popular_cities?: { fld_id: number; fld_city: string }[];
+  /** Other cities of the same state that have hotels, for the "Change city" dropdown. */
+  state_cities?: { fld_id: number; fld_city: string; hotel_count: number }[];
 }
 
 function BreadcrumbJsonLd({ items }: { items: { name: string; url: string }[] }) {
@@ -415,6 +423,16 @@ export async function CityDirectoryView({ data, nav }: { data: CityResp | null; 
   const onFirstPage = (hotels_meta?.current_page ?? 1) === 1;
   const cityBanner = resolveImageUrl(city.fld_home_image, "city_img");
   const citySlug = toSlug(city.fld_city);
+  const popularCities = [...(data.popular_cities ?? [])];
+  // the open city always shows (highlighted), even when it is not a popular city
+  if (popularCities.length && !popularCities.some((c) => c.fld_id === city.fld_id)) {
+    popularCities.push({ fld_id: city.fld_id, fld_city: city.fld_city });
+  }
+  const stateCities = [...(data.state_cities ?? [])];
+  if (stateCities.length && !stateCities.some((c) => c.fld_id === city.fld_id)) {
+    stateCities.push({ fld_id: city.fld_id, fld_city: city.fld_city, hotel_count: totalHotels });
+    stateCities.sort((a, b) => a.fld_city.localeCompare(b.fld_city));
+  }
 
   const crumbs = [
     { name: "Home", url: canonicalFullUrl(ctx, null, "/") },
@@ -439,7 +457,8 @@ export async function CityDirectoryView({ data, nav }: { data: CityResp | null; 
     <PortalShell activeNav="city">
       <BreadcrumbJsonLd items={crumbs} />
       <div className="bg-slate-900 text-white py-8 border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold">
             Hotels in {city.fld_city}{country ? `, ${country.fld_country_name}` : ""}
           </h1>
@@ -463,6 +482,38 @@ export async function CityDirectoryView({ data, nav }: { data: CityResp | null; 
             )}
             <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
             <span className="text-amber-400 font-semibold">{city.fld_city}</span>
+          </div>
+          </div>
+
+          {/* change city: popular cities as quick buttons (like the country page) + other cities of this state */}
+          <div className="flex flex-col items-start lg:items-end gap-2">
+            {popularCities.length > 1 && (
+              <div className="flex flex-wrap gap-2 lg:justify-end">
+                {popularCities.map((c) => (
+                  <Link
+                    key={c.fld_id}
+                    href={cityHref(ctx, c.fld_city)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                      c.fld_id === city.fld_id
+                        ? "bg-amber-500 text-slate-950"
+                        : "bg-white/10 hover:bg-white/20 text-white"
+                    }`}
+                  >
+                    {c.fld_city}
+                  </Link>
+                ))}
+              </div>
+            )}
+            {stateCities.length > 1 && (
+              <CitySwitcher
+                label={state ? `Cities in ${state.fld_state_name}:` : "Change city:"}
+                current={cityHref(ctx, city.fld_city)}
+                options={stateCities
+                  .map((c) => ({ name: c.fld_city.trim(), href: cityHref(ctx, c.fld_city), count: c.hotel_count }))
+                  // two cities can share a name (and so a URL): list each URL once
+                  .filter((o, i, all) => all.findIndex((x) => x.href === o.href) === i)}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -537,7 +588,16 @@ export async function CityDirectoryView({ data, nav }: { data: CityResp | null; 
               {hotels.map((h) => (
                 <HotelDirectoryCard key={h.fld_id} h={h} ctx={ctx} />
               ))}
-              {nav && <Pagination meta={hotels_meta} basePath={nav.basePath} params={nav.params} label="hotels" anchor="hotels" />}
+              {hotels_meta && nav ? (
+                <Pagination meta={hotels_meta} basePath={nav.basePath} params={nav.params} label="hotels" anchor="hotels" />
+              ) : (
+                <CityHotelLinks
+                  cityId={city.fld_id}
+                  cityName={city.fld_city.trim()}
+                  offset={hotels.length}
+                  count={data.more_hotels ?? Math.max(0, totalHotels - hotels.length)}
+                />
+              )}
             </div>
           ) : (
             <div className="space-y-6">

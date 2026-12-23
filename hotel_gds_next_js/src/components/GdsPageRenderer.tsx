@@ -1,5 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import GdsServiceLayout from "./GdsServiceLayout";
+import { resolveImageUrl } from "@/lib/api";
+import {
+  cmsMetaDescription,
+  cmsMetaKeywords,
+  cmsMetaTitle,
+  fetchCmsPage,
+  formatContentHtml,
+  gdsPagePath,
+  gdsSlug,
+} from "@/lib/gdsCms";
 import { GDS_PAGES, GdsBlock } from "@/lib/gdsPages";
 import { ArrowRight, CheckCircle2, Globe2, Mail } from "lucide-react";
 
@@ -138,18 +150,63 @@ function Block({ block }: { block: GdsBlock }) {
   }
 }
 
-export default function GdsPageRenderer({ slug }: { slug: string }) {
-  const page = GDS_PAGES[slug] || GDS_PAGES.gds;
-  // Per-GDS distribution lists are sub-pages of "Global Distribution" in the sidebar menu.
-  const activePath = page.slug.endsWith("_Distribution_List")
-    ? "/major_global_distibution_system"
-    : page.slug;
+/** Sidebar item to highlight: per-GDS distribution lists are sub-pages of "Global Distribution". */
+function sidebarPath(path: string): string {
+  return /_Distribution_List$|-distribution-list$/i.test(path) ? "/major_global_distibution_system" : path;
+}
+
+async function loadPage(slug: string) {
+  const fallback = Object.hasOwn(GDS_PAGES, slug) ? GDS_PAGES[slug] : null;
+  const cms = await fetchCmsPage(gdsSlug(slug));
+  return { cms: cms && cms.section !== "footer" ? cms : null, fallback };
+}
+
+/** <title>, description and keywords of a GDS service page, as set in admin "Manage Footer". */
+export async function gdsPageMetadata(slug: string): Promise<Metadata> {
+  const { cms, fallback } = await loadPage(slug);
+  return {
+    title: cmsMetaTitle(cms, fallback ? `${fallback.title} | HotelsGDS.com` : undefined),
+    description: cmsMetaDescription(cms, fallback?.subtitle),
+    keywords: cmsMetaKeywords(cms),
+  };
+}
+
+/**
+ * A GDS service page. Content comes from tbl_gds_pages (admin "Manage Footer" -> GDS Service Pages);
+ * the static blocks in gdsPages.ts are shown only when the page is missing there or the API is down.
+ */
+export default async function GdsPageRenderer({ slug }: { slug: string }) {
+  const { cms, fallback } = await loadPage(slug);
+  const contentHtml = formatContentHtml(cms?.content);
+
+  if (!cms && !fallback) {
+    notFound();
+  }
+
+  const useCms = Boolean(cms && contentHtml);
+  const page = fallback ?? GDS_PAGES.gds;
+  const path = cms ? gdsPagePath(cms) : page.slug;
+  const image = cms?.image ? resolveImageUrl(cms.image) : null;
 
   return (
-    <GdsServiceLayout title={page.title} subtitle={page.subtitle} activePath={activePath}>
-      {page.blocks.map((block, idx) => (
-        <Block key={idx} block={block} />
-      ))}
+    <GdsServiceLayout
+      title={cms?.heading || page.title}
+      subtitle={(cms ? cms.subtitle : page.subtitle) || undefined}
+      activePath={sidebarPath(path)}
+    >
+      {image && (
+        <img
+          src={image}
+          alt={cms?.heading || cms?.title || ""}
+          className="w-full max-h-[420px] object-cover rounded-xl border border-slate-200 shadow-xs"
+        />
+      )}
+
+      {useCms ? (
+        <div className="prose-html gds-content overflow-x-auto" dangerouslySetInnerHTML={{ __html: contentHtml }} />
+      ) : (
+        page.blocks.map((block, idx) => <Block key={idx} block={block} />)
+      )}
 
       <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
         <p className="text-xs text-slate-500">

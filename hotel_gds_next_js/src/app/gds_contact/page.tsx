@@ -1,15 +1,55 @@
 import GdsServiceLayout from "@/components/GdsServiceLayout";
 import QueryForm from "@/components/QueryForm";
+import { resolveImageUrl } from "@/lib/api";
+import {
+  cmsMetaDescription,
+  cmsMetaKeywords,
+  cmsMetaTitle,
+  fetchCmsPage,
+  formatContentHtml,
+} from "@/lib/gdsCms";
 import { Globe, Mail, MapPin, Phone } from "lucide-react";
 
-export default function GdsContactPage() {
+const TITLE = "Contact Us for GDS Representation Service";
+const SUBTITLE = "Partner with HotelsGDS.com for global GDS, IDS, and booking engine connectivity";
+
+/** Managed in admin "Manage Footer" -> GDS Service Pages (SEO URL "gds-contact"). */
+const loadPage = () => fetchCmsPage("gds-contact");
+
+export async function generateMetadata() {
+  const page = await loadPage();
+  return {
+    title: cmsMetaTitle(page, `${TITLE} | HotelsGDS.com`),
+    description: cmsMetaDescription(page, SUBTITLE),
+    keywords: cmsMetaKeywords(page),
+  };
+}
+
+export default async function GdsContactPage() {
+  const page = await loadPage();
+  const contentHtml = formatContentHtml(page?.content);
+  const image = page?.image ? resolveImageUrl(page.image) : null;
+
   return (
     <GdsServiceLayout
-      title="Contact Us for GDS Representation Service"
-      subtitle="Partner with HotelsGDS.com for global GDS, IDS, and booking engine connectivity"
+      title={page?.heading || TITLE}
+      subtitle={(page ? page.subtitle : SUBTITLE) || undefined}
       activePath="/gds_contact"
     >
+      {image && (
+        <img
+          src={image}
+          alt={page?.heading || TITLE}
+          className="w-full max-h-[420px] object-cover rounded-xl border border-slate-200 shadow-xs"
+        />
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {contentHtml ? (
+          <div
+            className="prose-html gds-content text-sm overflow-x-auto"
+            dangerouslySetInnerHTML={{ __html: contentHtml }}
+          />
+        ) : (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-2.5 text-sm">
           <div className="font-bold text-slate-900">
             HotelsGDS.com (A Unit of GDS Hotels Private Limited)
@@ -56,6 +96,7 @@ export default function GdsContactPage() {
             </span>
           </div>
         </div>
+        )}
 
         <QueryForm
           hotelName="GDS Representation Services"

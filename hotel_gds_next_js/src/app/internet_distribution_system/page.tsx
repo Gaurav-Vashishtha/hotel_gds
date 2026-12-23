@@ -1,2 +1,9 @@
-import GdsPageRenderer from "@/components/GdsPageRenderer";
-export default function Page() { return <GdsPageRenderer slug="internet_distribution_system" />; }
+import GdsPageRenderer, { gdsPageMetadata } from "@/components/GdsPageRenderer";
+
+const SLUG = "internet_distribution_system";
+
+export const generateMetadata = () => gdsPageMetadata(SLUG);
+
+export default function Page() {
+  return <GdsPageRenderer slug={SLUG} />;
+}
