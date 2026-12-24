@@ -1,13 +1,13 @@
 import { HostContext, hotelHref, parseHostContext, toSlug } from "./urls";
 
-export const API_BASE =
-  typeof window === "undefined"
-    ? process.env.API_BASE_INTERNAL || "http://127.0.0.1:8000/api/v1"
-    : process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000/api/v1";
 // export const API_BASE =
 //   typeof window === "undefined"
-//     ? process.env.API_BASE_INTERNAL || "https://aahr.info/admin/api/v1"
-//     : process.env.NEXT_PUBLIC_API_BASE || "https://aahr.info/admin/api/v1";
+//     ? process.env.API_BASE_INTERNAL || "http://127.0.0.1:8000/api/v1"
+//     : process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000/api/v1";
+export const API_BASE =
+  typeof window === "undefined"
+    ? process.env.API_BASE_INTERNAL || "https://aahr.info/admin/public/api/v1"
+    : process.env.NEXT_PUBLIC_API_BASE || "https://aahr.info/admin/public/api/v1";
 
 export type ApiFetchInit = RequestInit & {
   /** Cache the GET response on the Next.js server for this many seconds (default: no cache). */
