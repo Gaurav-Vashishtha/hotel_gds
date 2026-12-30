@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MapPin, Navigation } from "lucide-react";
+import { Map as MapIcon, MapPin, Navigation } from "lucide-react";
 
 interface MapEmbedProps {
   label: string;
@@ -12,6 +12,8 @@ interface MapEmbedProps {
 
 export default function MapEmbed({ label, query, lat, lng }: MapEmbedProps) {
   const [tab, setTab] = useState<"map" | "directions">("map");
+  // The Google map is only requested once the visitor asks for it (click "View on Map"), not on page load.
+  const [mapLoaded, setMapLoaded] = useState(false);
   const [origin, setOrigin] = useState("");
 
   const hasCoords =
@@ -44,7 +46,10 @@ export default function MapEmbed({ label, query, lat, lng }: MapEmbedProps) {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setTab("map")}
+            onClick={() => {
+              setTab("map");
+              setMapLoaded(true);
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
               tab === "map"
                 ? "bg-blue-600 text-white"
@@ -68,7 +73,7 @@ export default function MapEmbed({ label, query, lat, lng }: MapEmbedProps) {
         </div>
       </div>
 
-      {tab === "map" ? (
+      {tab === "map" && mapLoaded ? (
         <div className="h-[320px] w-full bg-slate-100">
           <iframe
             title={`Map of ${label}`}
@@ -78,6 +83,36 @@ export default function MapEmbed({ label, query, lat, lng }: MapEmbedProps) {
             referrerPolicy="no-referrer-when-downgrade"
           />
         </div>
+      ) : tab === "map" ? (
+        <button
+          type="button"
+          onClick={() => setMapLoaded(true)}
+          className="group relative h-[220px] sm:h-[320px] w-full overflow-hidden bg-gradient-to-br from-blue-50 via-slate-100 to-emerald-50 text-left"
+          aria-label={`View ${label} on map`}
+        >
+          {/* Decorative map-like grid; no network request until clicked */}
+          <span
+            aria-hidden
+            className="absolute inset-0 opacity-60"
+            style={{
+              backgroundImage:
+                "linear-gradient(rgba(148,163,184,0.25) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.25) 1px, transparent 1px)",
+              backgroundSize: "32px 32px",
+            }}
+          />
+          <span aria-hidden className="absolute left-0 right-0 top-1/2 h-2 -translate-y-6 bg-white/70 rotate-[-8deg]" />
+          <span aria-hidden className="absolute top-0 bottom-0 left-1/3 w-2 bg-white/70 rotate-[12deg]" />
+          <span className="relative z-10 flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg ring-8 ring-blue-600/15 transition group-hover:scale-110">
+              <MapPin className="h-6 w-6" />
+            </span>
+            <span className="max-w-md text-sm font-semibold text-slate-800 line-clamp-2">{query}</span>
+            <span className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-blue-700 shadow-md border border-blue-100 group-hover:bg-blue-600 group-hover:text-white transition">
+              <MapIcon className="h-4 w-4" />
+              View on Map
+            </span>
+          </span>
+        </button>
       ) : (
         <div className="p-6 space-y-4">
           <p className="text-sm text-slate-600">

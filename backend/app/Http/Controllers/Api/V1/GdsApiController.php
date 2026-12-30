@@ -240,6 +240,16 @@ class GdsApiController extends Controller
             $packagesQuery->get(['fld_id', 'fld_catid', 'fld_packageid', 'fld_pagename', 'fld_travelpartner', 'fld_shortdesc', 'fld_thumsnail', 'fld_days', 'fld_price'])
         );
 
+        // Countries that actually have active hotels listed (homepage "Browse Hotels by Country").
+        $hotelCountries = DB::table('tbl_country as co')
+            ->join('tbl_hotel_info as h', 'h.fld_country', '=', 'co.fld_id')
+            ->where('co.fld_status', '1')
+            ->where('h.fld_status', 1)
+            ->groupBy('co.fld_id', 'co.fld_country_name')
+            ->orderByDesc(DB::raw('COUNT(h.fld_id)'))
+            ->orderBy('co.fld_country_name')
+            ->get(['co.fld_id', 'co.fld_country_name', DB::raw('COUNT(h.fld_id) as hotel_count')]);
+
         $hotelsList = DB::table('tbl_hotel_info')
             ->where('fld_status', 1)
             ->where('fld_seourl', '!=', '')
@@ -252,6 +262,7 @@ class GdsApiController extends Controller
             'featured_hotels' => $featuredHotels,
             'top_cities' => $topCities,
             'countries' => $countries,
+            'hotel_countries' => $hotelCountries,
             'states' => $states,
             'deals' => $deals,
             'packages' => $packages,
@@ -535,12 +546,28 @@ class GdsApiController extends Controller
 
         $allCountries = DB::table('tbl_country')->where('fld_status', '1')->orderBy('fld_country_name')->get();
 
+        // "Switch Country" dropdown: only countries with active hotels listed (plus the current one).
+        $countryHotelCounts = DB::table('tbl_hotel_info')
+            ->where('fld_status', 1)
+            ->groupBy('fld_country')
+            ->get(['fld_country', DB::raw('COUNT(*) as hotel_count')])
+            ->mapWithKeys(fn ($r) => [(int) $r->fld_country => (int) $r->hotel_count]);
+        $hotelCountries = $allCountries
+            ->map(function ($c) use ($countryHotelCounts) {
+                $c->hotel_count = $countryHotelCounts[(int) $c->fld_id] ?? 0;
+
+                return $c;
+            })
+            ->filter(fn ($c) => $c->hotel_count > 0 || (int) $c->fld_id === (int) $country->fld_id)
+            ->values();
+
         return response()->json([
             'country' => $country,
             'states' => $states,
             'top_cities' => $topCities,
             'pages' => $pages,
             'all_countries' => $allCountries,
+            'hotel_countries' => $hotelCountries,
         ]);
     }
 
@@ -608,7 +635,7 @@ class GdsApiController extends Controller
 
         // light list of every hotel of the city (no big text columns): used for counts, star groups and the first cards
         $allHotels = $this->cityHotelsQuery((int) $city->fld_id)
-            ->get(['fld_id', 'fld_hotelname', 'fld_seourl', 'fld_starrating', 'fld_location', 'fld_city', 'fld_logo']);
+            ->get(['fld_id', 'fld_hotelname', 'fld_seourl', 'fld_starrating', 'fld_location', 'fld_city', 'fld_logo', 'slider_image']);
 
         $locations = LegacyHelper::whereActive(
             DB::table('tbl_location')->where('fld_cityid', $city->fld_id),
@@ -646,6 +673,7 @@ class GdsApiController extends Controller
                 'fld_hotelname' => $e->fld_hotelname,
                 'fld_seourl' => $e->fld_seourl,
                 'fld_logo' => $e->fld_logo,
+                'slider_image' => $e->slider_image,
                 'fld_starrating' => $e->fld_starrating,
                 'star_info' => $e->star_info ?? null,
                 'starting_price' => $e->starting_price ?? null,
@@ -683,6 +711,14 @@ class GdsApiController extends Controller
                 ->orderBy('fld_sorting_order')->orderBy('fld_city')->get(['fld_id', 'fld_city'])
                 ->map(fn ($c) => ['fld_id' => (int) $c->fld_id, 'fld_city' => trim($c->fld_city)])->values(),
             'state_cities' => $state ? $this->stateCitiesWithHotels((int) $state->fld_id, $cityCounts) : [],
+            // city page "Switch City" dropdown: every city of this country (all cities if unknown) that has hotels
+            'all_cities' => $this->citiesWithHotels(
+                DB::table('tbl_city as c')
+                    ->join('tbl_state as s', 'c.fld_state_id', '=', 's.fld_id')
+                    ->when($country, fn ($q) => $q->where('s.fld_country_id', $country->fld_id))
+                    ->select('c.fld_id', 'c.fld_city'),
+                $cityCounts
+            ),
         ]);
     }
 
@@ -783,13 +819,25 @@ class GdsApiController extends Controller
      */
     private function stateCitiesWithHotels(int $stateId, array $counts): array
     {
+        return $this->citiesWithHotels(
+            DB::table('tbl_city as c')->where('c.fld_state_id', $stateId)->select('c.fld_id', 'c.fld_city'),
+            $counts
+        );
+    }
+
+    /**
+     * Active cities from the given tbl_city query (aliased "c") that have at least one active hotel, with their
+     * hotel count, sorted by name. Duplicate names are listed once: the one with the most hotels.
+     */
+    private function citiesWithHotels(\Illuminate\Database\Query\Builder $query, array $counts): array
+    {
         if (!$counts) {
             return [];
         }
         $byName = [];
-        $rows = DB::table('tbl_city')->where('fld_status', 1)->where('fld_state_id', $stateId)
-            ->whereIn('fld_id', array_keys($counts))
-            ->get(['fld_id', 'fld_city']);
+        $rows = $query->where('c.fld_status', 1)
+            ->whereIn('c.fld_id', array_keys($counts))
+            ->get();
         foreach ($rows as $c) {
             $label = trim((string) $c->fld_city);
             $key = mb_strtolower($label);
@@ -894,7 +942,7 @@ class GdsApiController extends Controller
             'fld_feedback' => implode(' | ', $summaryParts),
             'fld_status' => 1,
             'fld_feedbackdate' => now()->format('Y-m-d'),
-        ]);
+        ] + LegacyHelper::feedbackSourceUrl($request));
 
         return response()->json([
             'id' => $id,

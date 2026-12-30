@@ -8,6 +8,7 @@ import FaqAccordion from "./FaqAccordion";
 import MapEmbed from "./MapEmbed";
 import StarRating from "./StarRating";
 import { PackageTile } from "./PackageCard";
+import { SHOW_MICROSITE_PACKAGES } from "@/lib/features";
 import { ArrowRight, BedDouble, Calendar, CheckCircle2, MapPin, Phone, Sparkles } from "lucide-react";
 import SafeImage from "@/components/SafeImage";
 
@@ -28,6 +29,8 @@ export default async function HotelHomeView({ bundle }: { bundle: GdsHotelBundle
   const sliderSrc = resolveImageUrl(hotel.slider_image, "", "/assets/parallax/slide1.jpg") || "/assets/parallax/slide1.jpg";
   const aboutImg = resolveImageUrl(home_content?.fld_image, "hotel_contents", "/assets/about/1.jpg");
   const phone = hotel.zone_mobile || hotel.fld_mobile || hotel.fld_phone || "+91 11 65660303";
+
+  const introLine = (home_content?.fld_intro_line || "").trim();
 
   const homeHeading =
     meta_tags?.home?.heading?.trim() ||
@@ -105,10 +108,6 @@ export default async function HotelHomeView({ bundle }: { bundle: GdsHotelBundle
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
           <div className="max-w-3xl">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">{homeHeading}</h2>
-            <p className="text-sm text-slate-600 mt-2">
-              <strong>{hotel.fld_hotelname}</strong> is a preferred stay in{" "}
-              <strong>{hotel.city_name || "India"}</strong>, offering welcoming accommodation for couples, families, and business travellers.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -124,6 +123,15 @@ export default async function HotelHomeView({ bundle }: { bundle: GdsHotelBundle
               </div>
             )}
             <div className={aboutImg ? "lg:col-span-7 space-y-5" : "lg:col-span-12 space-y-5"}>
+              {/* Intro line: managed per hotel in admin (Home Content -> Intro Line); default line when empty */}
+              <p className="text-sm sm:text-base text-slate-700 font-medium leading-relaxed">
+                {introLine || (
+                  <>
+                    <strong>{hotel.fld_hotelname}</strong> is a preferred stay in{" "}
+                    <strong>{hotel.city_name || "India"}</strong>, offering welcoming accommodation for couples, families, and business travellers.
+                  </>
+                )}
+              </p>
               {home_content?.fld_description ? (
                 <div
                   className="prose-html text-sm sm:text-base"
@@ -212,7 +220,8 @@ export default async function HotelHomeView({ bundle }: { bundle: GdsHotelBundle
                   ) || "/assets/best-rooms/1.jpg";
                 const roomSlug = slugify(roomName);
                 const detailHref = hotelHref(ctx, hurl, `/room-detail/${roomSlug}`, { id: room.fld_id });
-                const bookHref = hotelHref(ctx, hurl, "/book-now", { room_id: room.fld_id });
+                // Book Now goes to the hotel's Tariffs (enquiry) page for now.
+                const bookHref = hotelHref(ctx, hurl, "/room-tariff");
                 const displayPrice = room.fld_cont_sing > 0 ? room.fld_cont_sing : room.fld_rackrate_sing;
 
                 return (
@@ -275,7 +284,7 @@ export default async function HotelHomeView({ bundle }: { bundle: GdsHotelBundle
       </section>
 
       {/* Active Deals Strip (if any) */}
-      {deals.length > 0 && (
+      {/* {deals.length > 0 && (
         <section className="py-12 bg-gradient-to-r from-blue-900 to-indigo-900 text-white">
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <div className="flex items-center justify-between mb-6">
@@ -318,10 +327,10 @@ export default async function HotelHomeView({ bundle }: { bundle: GdsHotelBundle
             </div>
           </div>
         </section>
-      )}
+      )} */}
 
-      {/* Packages Section */}
-      {packages.length > 0 && (
+      {/* Packages Section — disabled for now (SHOW_MICROSITE_PACKAGES in lib/features) */}
+      {SHOW_MICROSITE_PACKAGES && packages.length > 0 && (
         <section className="py-14 bg-white border-b border-slate-200">
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-8">

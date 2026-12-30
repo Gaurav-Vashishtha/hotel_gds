@@ -116,6 +116,32 @@ class LegacyHelper
     }
 
     /**
+     * The page URL an enquiry form was submitted from, for tbl_feedback.fld_source_url.
+     *
+     * The frontend sends the browser's window.location.href as `source_url` (exact page incl. query string);
+     * the Referer header is only a fallback for clients that do not send it. Returns [] when the column has
+     * not been migrated yet, so inserts keep working.
+     *
+     * @return array<string, string>
+     */
+    public static function feedbackSourceUrl(Request $request): array
+    {
+        if (!self::hasColumn('tbl_feedback', 'fld_source_url')) {
+            return [];
+        }
+
+        $url = trim((string) $request->input('source_url', ''));
+        if ($url === '' || !preg_match('#^https?://#i', $url)) {
+            $url = trim((string) $request->headers->get('referer', ''));
+        }
+        if ($url === '' || !preg_match('#^https?://#i', $url)) {
+            return [];
+        }
+
+        return ['fld_source_url' => Str::limit($url, 2048, '')];
+    }
+
+    /**
      * Pick the first existing column from a prioritized list.
      */
     public static function firstColumn(string $table, array $candidates): ?string

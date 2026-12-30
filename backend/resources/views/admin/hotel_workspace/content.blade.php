@@ -14,6 +14,10 @@
             <div class="card-header"><h2 class="card-title">Content</h2></div>
             <div class="card-body grid grid-cols-1 gap-4">
                 <x-admin.field name="title" label="Heading / Title" :value="$content->fld_title ?? ''"/>
+                @if($svid === 1 && \App\Support\LegacyHelper::hasColumn('tbl_hotel_contents', 'fld_intro_line'))
+                    <x-admin.field name="intro_line" label="Intro Line" type="textarea" rows="2" :value="$content->fld_intro_line ?? ''"
+                        :help="'One line shown on the hotel website just before the about content. Leave empty to show the default: \''.$currentHotel->fld_hotelname.' is a preferred stay in [city], offering welcoming accommodation for couples, families, and business travellers.\''"/>
+                @endif
                 <x-admin.field name="description" label="Content" type="rich" :value="$content->fld_description ?? ''"/>
                 <div>
                     <label class="label" for="f_image">Image</label>

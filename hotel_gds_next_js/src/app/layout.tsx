@@ -6,9 +6,12 @@ import { SiteMenuProvider } from "@/components/SiteMenuProvider";
 import { fetchSiteMenus } from "@/lib/gdsCms";
 
 export const metadata: Metadata = {
-  title: "HotelsGDS.com | Global Hotel Reservations, Microsites & GDS Representation",
+  // GDS wording removed for now. Previous values:
+  // title: "HotelsGDS.com | Global Hotel Reservations, Microsites & GDS Representation",
+  // description: "Book hotels across India & worldwide with instant confirmation, explore hotel microsites, tariffs, amenities, packages, and GDS hotel representation services.",
+  title: "HotelsGDS.com | Hotel Reservations Across India & Worldwide",
   description:
-    "Book hotels across India & worldwide with instant confirmation, explore hotel microsites, tariffs, amenities, packages, and GDS hotel representation services.",
+    "Book hotels across India & worldwide with instant confirmation. Explore hotels by country and city, with tariffs, amenities, photos, and direct enquiries.",
 };
 
 export default async function RootLayout({

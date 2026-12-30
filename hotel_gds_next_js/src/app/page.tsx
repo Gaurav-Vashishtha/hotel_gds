@@ -4,17 +4,21 @@ import { redirect } from "next/navigation";
 import { apiFetch, GdsHotel, GdsPackage, LISTING_REVALIDATE, resolveImageUrl, stripHtml } from "@/lib/api";
 import { buildHotelMetadata, loadHotelBundle } from "@/lib/hotelContext";
 import { getServerHostContext } from "@/lib/serverHost";
-import { canonicalFullUrl, cityHref, countryHref, hotelHref, portalHref, toSlug } from "@/lib/urls";
+import { canonicalFullUrl, cityHref, countryHref, HostContext, hotelHref, portalHref, toSlug } from "@/lib/urls";
 import PortalShell from "@/components/PortalShell";
 import HotelHomeView from "@/components/HotelHomeView";
 import StarRating from "@/components/StarRating";
-import { ArrowRight, Building2, Globe2, MapPin, Search, ShieldCheck, Tag } from "lucide-react";
+// GDS / Deals homepage sections are disabled for now; their icons (ArrowRight, Building2, ShieldCheck, Tag) are re-added when restored.
+import { Globe2, MapPin, Search } from "lucide-react";
 import SafeImage from "@/components/SafeImage";
+import { SHOW_HOTEL_LOGO } from "@/lib/features";
 
 interface PortalData {
   featured_hotels: GdsHotel[];
   top_cities: { fld_id: number; fld_city: string; fld_home_image?: string; hotel_count: number }[];
   countries: { fld_id: number; fld_country_name: string }[];
+  /** Countries that have at least one active hotel listed (absent on older API builds). */
+  hotel_countries?: { fld_id: number; fld_country_name: string; hotel_count: number }[];
   states: { fld_id: number; fld_state_name: string }[];
   deals: Array<{
     fld_id: number;
@@ -47,9 +51,12 @@ export async function generateMetadata({
     }
   }
   return {
-    title: "HotelsGDS.com | Global Hotel Reservations, Microsites & GDS Representation",
+    // GDS wording removed from the homepage for now. Previous values:
+    // title: "HotelsGDS.com | Global Hotel Reservations, Microsites & GDS Representation",
+    // description: "Book hotels across India & worldwide with instant confirmation, explore hotel microsites, tariffs, amenities, packages, and GDS hotel representation services.",
+    title: "HotelsGDS.com | Hotel Reservations Across India & Worldwide",
     description:
-      "Book hotels across India & worldwide with instant confirmation, explore hotel microsites, tariffs, amenities, packages, and GDS hotel representation services.",
+      "Book hotels across India & worldwide with instant confirmation. Explore hotels by country and city, with tariffs, amenities, photos, and direct enquiries.",
     alternates: { canonical: canonicalFullUrl(ctx, null, "/") },
   };
 }
@@ -132,21 +139,65 @@ export default async function RootPage({
     portal = null;
   }
 
+  // Top Cities: shown above the hotels normally, and directly below the results when searching.
+  const topCitiesSection =
+    portal && portal.top_cities.length > 0 ? (
+      <section className={`max-w-7xl mx-auto px-4 sm:px-6 ${q ? "pb-12" : "py-12"}`}>
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-blue-600"></span>
+            <h2 className="text-2xl font-extrabold text-slate-900 mt-1">Top Cities in HotelsGDS.com</h2>
+          </div>
+          <Link href={countryHref(ctx, "India")} className="text-sm font-semibold text-blue-600 hover:underline">
+            All Destinations &rarr;
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+          {portal.top_cities.map((c) => {
+            const cityImg = resolveImageUrl(c.fld_home_image, "city_img");
+            return (
+              <Link
+                key={c.fld_id}
+                href={cityHref(ctx, c.fld_city)}
+                className="group bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition"
+              >
+                <div className="h-24 bg-gradient-to-br from-blue-100 to-slate-200 overflow-hidden">
+                  <SafeImage
+                    src={cityImg}
+                    alt={c.fld_city}
+                    className="w-full h-full object-cover group-hover:scale-105 transition"
+                  />
+                </div>
+                <div className="p-3">
+                  <div className="font-bold text-sm text-slate-900 truncate group-hover:text-blue-600">
+                    {c.fld_city}
+                  </div>
+                  <div className="text-xs text-slate-500">{c.hotel_count} Hotels</div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+    ) : null;
+
   return (
-    <PortalShell activeNav="portal">
+    <PortalShell activeNav="portal" hideGds>
       {/* Hero */}
       <section className="relative bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white py-14 sm:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="max-w-3xl space-y-4">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-semibold text-amber-300">
               <Globe2 className="w-3.5 h-3.5" />
-              HotelsGDS.com · Hotel Microsites &amp; Global Distribution
+              {/* GDS wording disabled for now: "HotelsGDS.com · Hotel Microsites & Global Distribution" */}
+              HotelsGDS.com · Hotels Across India &amp; Worldwide
             </span>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
               Discover Hotels Across India &amp; Book Directly with Instant Confirmation
             </h1>
             <p className="text-sm sm:text-base text-slate-300 max-w-2xl">
-              Explore dedicated hotel microsites, browse city &amp; state directories, compare tariffs, or connect your property to global travel agents via GDS.
+              {/* GDS wording disabled for now: "... compare tariffs, or connect your property to global travel agents via GDS." */}
+              Explore hotels by country, state &amp; city, compare tariffs, view photos, and send enquiries directly to the hotel.
             </p>
           </div>
 
@@ -171,14 +222,15 @@ export default async function RootPage({
 
           <div className="flex flex-wrap gap-3 text-xs">
             <Link href="/home" className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 font-semibold">
-              Open Featured Hotel Microsite (/home)
+              Open Featured Hotel(/home)
             </Link>
             <Link href={countryHref(ctx, "India")} className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 font-semibold">
               Browse India States &amp; Cities
             </Link>
+            {/* GDS link disabled on the homepage for now:
             <Link href="/gds" className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 font-semibold">
               GDS Services for Hotels (/gds)
-            </Link>
+            </Link> */}
           </div>
         </div>
       </section>
@@ -186,54 +238,15 @@ export default async function RootPage({
       {!portal ? (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-sm text-amber-900">
-            Could not reach the backend API at <code className="font-mono">http://127.0.0.1:8000/api/v1</code>. Start the Laravel server and MySQL service to load live hotels, cities, deals, and packages.
+            Could not reach the backend API. Start the Laravel server and MySQL service to load live hotels, cities, and countries.
           </div>
         </div>
       ) : (
         <>
-          {/* Top Cities */}
-          {portal.top_cities.length > 0 && (
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-              <div className="flex items-end justify-between mb-6">
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-blue-600"></span>
-                  <h2 className="text-2xl font-extrabold text-slate-900 mt-1">Top Cities in HotelsGDS.com</h2>
-                </div>
-                <Link href={countryHref(ctx, "India")} className="text-sm font-semibold text-blue-600 hover:underline">
-                  All Destinations &rarr;
-                </Link>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                {portal.top_cities.map((c) => {
-                  const cityImg = resolveImageUrl(c.fld_home_image, "city_img");
-                  return (
-                    <Link
-                      key={c.fld_id}
-                      href={cityHref(ctx, c.fld_city)}
-                      className="group bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition"
-                    >
-                      <div className="h-24 bg-gradient-to-br from-blue-100 to-slate-200 overflow-hidden">
-                        <SafeImage
-                          src={cityImg}
-                          alt={c.fld_city}
-                          className="w-full h-full object-cover group-hover:scale-105 transition"
-                        />
-                      </div>
-                      <div className="p-3">
-                        <div className="font-bold text-sm text-slate-900 truncate group-hover:text-blue-600">
-                          {c.fld_city}
-                        </div>
-                        <div className="text-xs text-slate-500">{c.hotel_count} Hotels</div>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+          {!q && topCitiesSection}
 
           {/* Featured Hotel Microsites */}
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
+          <section className={`max-w-7xl mx-auto px-4 sm:px-6 ${q ? "py-12" : "pb-12"}`}>
             <div className="flex items-end justify-between mb-6">
               <div>
                 {/* <span className="text-xs font-bold uppercase tracking-wider text-blue-600">Hotel Microsites</span> */}
@@ -251,7 +264,12 @@ export default async function RootPage({
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {portal.featured_hotels.map((h) => {
                   const hSlug = h.fld_seourl || String(h.fld_id);
-                  const img = resolveImageUrl(h.slider_image || h.fld_logo, h.slider_image ? "" : "hotel_logo");
+                  // Hotel logos are hidden for now: use the slider photo (or the default placeholder).
+                  const img = h.slider_image
+                    ? resolveImageUrl(h.slider_image, "")
+                    : SHOW_HOTEL_LOGO
+                    ? resolveImageUrl(h.fld_logo, "hotel_logo")
+                    : null;
                   return (
                     <div
                       key={h.fld_id}
@@ -293,7 +311,7 @@ export default async function RootPage({
                             href={hotelHref(ctx, hSlug, "/")}
                             className="flex-1 text-center py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold"
                           >
-                            Visit Microsite
+                            View Details
                           </Link>
                           <Link
                             href={hotelHref(ctx, hSlug, "/room-tariff")}
@@ -316,7 +334,11 @@ export default async function RootPage({
             )}
           </section>
 
-          {/* Deals + GDS Highlight */}
+          {/* When searching: results first, then Top Cities directly below them */}
+          {q && topCitiesSection}
+
+          {/* Deals + GDS Highlight — disabled for now (replaced by "Browse Hotels by Country" below). Restore by
+              uncommenting and re-adding ArrowRight, Building2, ShieldCheck, Tag to the lucide-react import.
           <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-14 grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
@@ -375,6 +397,10 @@ export default async function RootPage({
               </div>
             </div>
           </section>
+          */}
+
+          {/* Countries with hotels (in place of Deals + GDS banner) */}
+          <CountriesSection countries={portal.hotel_countries ?? []} ctx={ctx} />
 
           {/* Holiday Packages */}
           {/* {portal.packages.length > 0 && (
@@ -398,5 +424,57 @@ export default async function RootPage({
         </>
       )}
     </PortalShell>
+  );
+}
+
+function CountriesSection({
+  countries,
+  ctx,
+}: {
+  countries: { fld_id: number; fld_country_name: string; hotel_count: number }[];
+  ctx: HostContext;
+}) {
+  const list = countries.filter((c) => c.hotel_count > 0 && c.fld_country_name?.trim());
+  if (list.length === 0) return null;
+  const total = list.reduce((sum, c) => sum + Number(c.hotel_count || 0), 0);
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-14">
+      <div className="rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 text-white p-6 sm:p-10 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6 sm:mb-8">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+              <Globe2 className="w-4 h-4" /> Destinations
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">Browse Hotels by Country</h2>
+            <p className="text-sm text-slate-300 mt-1">
+              {total.toLocaleString()} hotels listed across {list.length} {list.length === 1 ? "country" : "countries"}.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          {list.map((c) => (
+            <Link
+              key={c.fld_id}
+              href={countryHref(ctx, c.fld_country_name.trim())}
+              className="group flex items-center gap-3 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 hover:border-amber-400/60 px-4 py-3.5 transition"
+            >
+              <span className="w-10 h-10 shrink-0 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center font-extrabold text-sm">
+                {c.fld_country_name.trim().slice(0, 2).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-sm truncate group-hover:text-amber-300">
+                  {c.fld_country_name.trim()}
+                </span>
+                <span className="block text-xs text-slate-400">
+                  {Number(c.hotel_count).toLocaleString()} {Number(c.hotel_count) === 1 ? "Hotel" : "Hotels"}
+                </span>
+              </span>
+              <MapPin className="w-4 h-4 text-slate-500 group-hover:text-amber-300 shrink-0" />
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }

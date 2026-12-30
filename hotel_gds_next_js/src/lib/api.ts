@@ -1,13 +1,13 @@
 import { HostContext, hotelHref, parseHostContext, toSlug } from "./urls";
 
-// export const API_BASE =
-//   typeof window === "undefined"
-//     ? process.env.API_BASE_INTERNAL || "http://127.0.0.1:8000/api/v1"
-//     : process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000/api/v1";
 export const API_BASE =
   typeof window === "undefined"
-    ? process.env.API_BASE_INTERNAL || "https://aahr.info/admin/public/api/v1"
-    : process.env.NEXT_PUBLIC_API_BASE || "https://aahr.info/admin/public/api/v1";
+    ? process.env.API_BASE_INTERNAL || "http://127.0.0.1:8000/api/v1"
+    : process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000/api/v1";
+// export const API_BASE =
+//   typeof window === "undefined"
+//     ? process.env.API_BASE_INTERNAL || "https://aahr.info/admin/public/api/v1"
+//     : process.env.NEXT_PUBLIC_API_BASE || "https://aahr.info/admin/public/api/v1";
 
 export type ApiFetchInit = RequestInit & {
   /** Cache the GET response on the Next.js server for this many seconds (default: no cache). */
@@ -252,7 +252,7 @@ export interface GdsHotelBundle {
   city?: { fld_id: number; fld_city: string; fld_home_image?: string } | null;
   state?: { fld_id: number; fld_state_name: string } | null;
   country?: { fld_id: number; fld_country_name: string } | null;
-  home_content?: { fld_title?: string; fld_description?: string; fld_image?: string; fld_metatitle?: string; fld_metadesc?: string } | null;
+  home_content?: { fld_title?: string; fld_description?: string; fld_intro_line?: string | null; fld_image?: string; fld_metatitle?: string; fld_metadesc?: string } | null;
   about_content?: { fld_title?: string; fld_description?: string; fld_image?: string; fld_metatitle?: string; fld_metadesc?: string } | null;
   amenities: { fld_id: number; fld_name: string }[];
   rooms: GdsRoom[];

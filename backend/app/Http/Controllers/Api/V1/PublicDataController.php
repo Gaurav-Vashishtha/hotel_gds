@@ -481,7 +481,7 @@ class PublicDataController extends Controller
             'fld_feedback' => $request->input('message'),
             'fld_status' => 1,
             'fld_feedbackdate' => now()->format('Y-m-d'),
-        ]);
+        ] + LegacyHelper::feedbackSourceUrl($request));
 
         return response()->json(['message' => 'Thank you! Your message has been received.']);
     }

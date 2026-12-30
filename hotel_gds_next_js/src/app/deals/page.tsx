@@ -6,6 +6,7 @@ import { getServerHostContext } from "@/lib/serverHost";
 import { canonicalFullUrl, hotelHref } from "@/lib/urls";
 import Pagination, { PageMeta } from "@/components/Pagination";
 import { Calendar, MapPin, Tag } from "lucide-react";
+import { SHOW_HOTEL_LOGO } from "@/lib/features";
 import SafeImage from "@/components/SafeImage";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -136,7 +137,8 @@ export default async function DealsPage({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {deals.map((d) => {
               const slug = d.fld_seourl || String(d.fld_hotelid);
-              const img = resolveImageUrl(d.fld_logo, "hotel_logo");
+              // Hotel logos are hidden for now (SHOW_HOTEL_LOGO); the default placeholder is shown instead.
+              const img = SHOW_HOTEL_LOGO ? resolveImageUrl(d.fld_logo, "hotel_logo") : null;
               return (
                 <div key={d.fld_id} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
                   <div className="h-40 bg-slate-200 relative overflow-hidden">

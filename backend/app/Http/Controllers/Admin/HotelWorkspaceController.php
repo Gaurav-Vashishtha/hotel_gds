@@ -94,12 +94,13 @@ class HotelWorkspaceController extends Controller
         $this->hotel($hotelId);
         $request->validate([
             'title' => 'nullable|string|max:255',
+            'intro_line' => 'nullable|string|max:500',
             'description' => 'nullable|string',
             'metatitle' => 'nullable|string|max:5000',
             'metakeyword' => 'nullable|string|max:5000',
             'metadesc' => 'nullable|string|max:5000',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,gif,webp|max:4096',
-        ], [], ['metatitle' => 'meta title', 'metakeyword' => 'meta keywords', 'metadesc' => 'meta description']);
+        ], [], ['metatitle' => 'meta title', 'metakeyword' => 'meta keywords', 'metadesc' => 'meta description', 'intro_line' => 'intro line']);
 
         $existing = DB::table('tbl_hotel_contents')->where('fld_hotelid', $hotelId)->where('fld_svid', $svid)->first();
 
@@ -108,6 +109,10 @@ class HotelWorkspaceController extends Controller
             if ($request->exists($in)) {
                 $data[$col] = (string) $request->input($in, '');
             }
+        }
+        // Intro line shown before the about content on the microsite (column added by the 2026_12_24_000001 migration).
+        if ($request->exists('intro_line') && LegacyHelper::hasColumn('tbl_hotel_contents', 'fld_intro_line')) {
+            $data['fld_intro_line'] = trim((string) $request->input('intro_line', ''));
         }
         if ($image = LegacyHelper::uploadImage($request, 'image', 'uploads/hotel_contents')) {
             $data['fld_image'] = $image;

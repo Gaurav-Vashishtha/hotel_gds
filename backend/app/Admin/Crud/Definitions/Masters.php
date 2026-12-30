@@ -267,6 +267,17 @@ class Masters
                     ['name' => 'fld_zipcode', 'label' => 'Zip Code'],
                     ['name' => 'fld_feedback', 'label' => 'Feedback', 'type' => 'textarea', 'list' => true],
                     ['name' => 'fld_feedbackdate', 'label' => 'Date', 'type' => 'date', 'list' => true],
+                    // Exact page the enquiry form was submitted from (added by the 2026_12_24 migration; older rows show "—").
+                    ['name' => 'fld_source_url', 'label' => 'Source Page URL', 'list' => true,
+                        'display' => function ($row) {
+                            $url = trim((string) ($row->fld_source_url ?? ''));
+                            if ($url === '' || !preg_match('#^https?://#i', $url)) {
+                                return '—';
+                            }
+
+                            return '<a class="text-blue-600 hover:underline break-all" target="_blank" rel="noopener noreferrer" href="'
+                                .e($url).'">'.e($url).'</a>';
+                        }],
                 ],
                 'filters' => [['key' => 'date', 'label' => 'Date', 'col' => 't.fld_feedbackdate', 'type' => 'date_range']],
             ],

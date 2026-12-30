@@ -13,13 +13,15 @@ import {
   toSlug,
 } from "@/lib/urls";
 import PortalShell from "./PortalShell";
-import CitySwitcher from "./CitySwitcher";
+import SearchSelect from "./SearchSelect";
+import CitySelect from "./CitySelect";
+import { SHOW_HOTEL_LOGO } from "@/lib/features";
 import CityHotelLinks from "./CityHotelLinks";
 import MapEmbed from "./MapEmbed";
 import StarRating from "./StarRating";
 import QueryForm from "./QueryForm";
 import Pagination, { PageMeta } from "./Pagination";
-import { Building2, CheckCircle2, ChevronRight, MapPin } from "lucide-react";
+import { Building2, CheckCircle2, ChevronRight, Globe2, MapPin } from "lucide-react";
 import SafeImage from "@/components/SafeImage";
 
 const FIVE_REASONS = [
@@ -36,6 +38,8 @@ export interface CountryResp {
   top_cities: { fld_id: number; fld_city: string; fld_home_image?: string; hotel_count: number }[];
   pages: { fld_id: number; fld_title: string; fld_description?: string }[];
   all_countries: { fld_id: number; fld_country_name: string }[];
+  /** Countries with active hotels (+ the current one), for the "Switch Country" dropdown. Absent on older API builds. */
+  hotel_countries?: { fld_id: number; fld_country_name: string; hotel_count: number }[];
 }
 
 export interface StateResp {
@@ -74,8 +78,10 @@ export interface CityResp {
   more_hotels?: number;
   /** Popular (menu) cities, shown as quick-switch buttons like the country page. */
   popular_cities?: { fld_id: number; fld_city: string }[];
-  /** Other cities of the same state that have hotels, for the "Change city" dropdown. */
+  /** Other cities of the same state that have hotels (no longer used by the city page dropdown). */
   state_cities?: { fld_id: number; fld_city: string; hotel_count: number }[];
+  /** Every city of the country with hotels, for the "Switch City" dropdown. Absent on older API builds. */
+  all_cities?: { fld_id: number; fld_city: string; hotel_count: number }[];
 }
 
 function BreadcrumbJsonLd({ items }: { items: { name: string; url: string }[] }) {
@@ -125,7 +131,12 @@ function ReasonsCard() {
 
 function HotelDirectoryCard({ h, ctx }: { h: GdsHotel; ctx: HostContext }) {
   const slug = h.fld_seourl || String(h.fld_id);
-  const logo = resolveImageUrl(h.fld_logo, "hotel_logo");
+  // Hotel logos are hidden for now: use the slider photo (or the default placeholder).
+  const logo = h.slider_image
+    ? resolveImageUrl(h.slider_image, "")
+    : SHOW_HOTEL_LOGO
+    ? resolveImageUrl(h.fld_logo, "hotel_logo")
+    : null;
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row gap-4 hover:shadow-md transition">
       <Link
@@ -197,6 +208,16 @@ export async function CountryDirectoryView({ data }: { data: CountryResp | null 
   const ctx = await getServerHostContext();
   const { country, states, top_cities, pages, all_countries } = data;
   const countrySlug = toSlug(country.fld_country_name);
+  // "Switch Country" dropdown lists every active country; hotel counts (when the API sends them) show as badges.
+  const hotelCounts = new Map((data.hotel_countries ?? []).map((c) => [c.fld_id, Number(c.hotel_count) || 0]));
+  const switchCountries = all_countries
+    .filter((c) => c.fld_country_name?.trim())
+    .map((c) => ({
+      name: c.fld_country_name.trim(),
+      href: countryHref(ctx, c.fld_country_name.trim()),
+      count: hotelCounts.get(c.fld_id) || undefined,
+    }))
+    .filter((o, i, all) => all.findIndex((x) => x.href === o.href) === i);
 
   return (
     <PortalShell activeNav="country">
@@ -218,8 +239,20 @@ export async function CountryDirectoryView({ data }: { data: CountryResp | null 
               <span className="text-amber-400 font-semibold">{country.fld_country_name}</span>
             </div>
           </div>
+          <div className="flex flex-col gap-3 lg:items-end w-full lg:w-auto">
+          {switchCountries.length > 1 && (
+            <SearchSelect
+              label="Switch Country"
+              icon={<Globe2 />}
+              currentHref={countryHref(ctx, country.fld_country_name.trim())}
+              currentName={country.fld_country_name.trim()}
+              options={switchCountries}
+              placeholder="Search country..."
+              noun="countries"
+            />
+          )}
           {all_countries.length > 1 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 lg:justify-end">
               {all_countries.slice(0, 6).map((c) => (
                 <Link
                   key={c.fld_id}
@@ -235,11 +268,12 @@ export async function CountryDirectoryView({ data }: { data: CountryResp | null 
               ))}
             </div>
           )}
+          </div>
         </div>
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <aside className="lg:col-span-4 space-y-6">
+        <aside className="lg:col-span-4 min-w-0 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
             <h2 className="font-bold text-slate-900 text-sm">Top Cities in {country.fld_country_name}</h2>
             <div className="divide-y divide-slate-100">
@@ -258,7 +292,7 @@ export async function CountryDirectoryView({ data }: { data: CountryResp | null 
           <ReasonsCard />
         </aside>
 
-        <div className="lg:col-span-8 space-y-8">
+        <div className="lg:col-span-8 min-w-0 space-y-8">
           <MapEmbed label={country.fld_country_name} query={country.fld_country_name} />
 
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-3">
@@ -349,7 +383,7 @@ export async function StateDirectoryView({ data, nav }: { data: StateResp | null
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <aside className="lg:col-span-4 space-y-6">
+        <aside className="lg:col-span-4 min-w-0 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
             <h2 className="font-bold text-slate-900 text-sm">Cities in {state.fld_state_name}</h2>
             <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
@@ -368,7 +402,7 @@ export async function StateDirectoryView({ data, nav }: { data: StateResp | null
           <ReasonsCard />
         </aside>
 
-        <div className="lg:col-span-8 space-y-8">
+        <div className="lg:col-span-8 min-w-0 space-y-8">
           <MapEmbed
             label={state.fld_state_name}
             query={`${state.fld_state_name}${country ? `, ${country.fld_country_name}` : ""}`}
@@ -428,11 +462,14 @@ export async function CityDirectoryView({ data, nav }: { data: CityResp | null; 
   if (popularCities.length && !popularCities.some((c) => c.fld_id === city.fld_id)) {
     popularCities.push({ fld_id: city.fld_id, fld_city: city.fld_city });
   }
-  const stateCities = [...(data.state_cities ?? [])];
-  if (stateCities.length && !stateCities.some((c) => c.fld_id === city.fld_id)) {
-    stateCities.push({ fld_id: city.fld_id, fld_city: city.fld_city, hotel_count: totalHotels });
-    stateCities.sort((a, b) => a.fld_city.localeCompare(b.fld_city));
-  }
+  // "Switch City" dropdown: popular cities first, then every city of the country with hotels (not the
+  // cities/locations inside this state). Older API builds without all_cities show the popular cities only.
+  const allCities = (data.all_cities ?? []).map((c) => ({ name: c.fld_city.trim(), count: Number(c.hotel_count) || undefined }));
+  const cityCounts = new Map((data.all_cities ?? []).map((c) => [c.fld_id, Number(c.hotel_count) || 0]));
+  const popularForSelect = (data.popular_cities ?? []).map((c) => ({
+    name: c.fld_city.trim(),
+    count: cityCounts.get(c.fld_id) || (c.fld_id === city.fld_id ? totalHotels : undefined),
+  }));
 
   const crumbs = [
     { name: "Home", url: canonicalFullUrl(ctx, null, "/") },
@@ -485,8 +522,9 @@ export async function CityDirectoryView({ data, nav }: { data: CityResp | null; 
           </div>
           </div>
 
-          {/* change city: popular cities as quick buttons (like the country page) + other cities of this state */}
-          <div className="flex flex-col items-start lg:items-end gap-2">
+          {/* change city, laid out like the country page: searchable dropdown + popular cities as quick buttons */}
+          <div className="flex flex-col gap-3 lg:items-end w-full lg:w-auto min-w-0">
+            <CitySelect currentName={city.fld_city.trim()} popular={popularForSelect} cities={allCities} />
             {popularCities.length > 1 && (
               <div className="flex flex-wrap gap-2 lg:justify-end">
                 {popularCities.map((c) => (
@@ -504,22 +542,12 @@ export async function CityDirectoryView({ data, nav }: { data: CityResp | null; 
                 ))}
               </div>
             )}
-            {stateCities.length > 1 && (
-              <CitySwitcher
-                label={state ? `Cities in ${state.fld_state_name}:` : "Change city:"}
-                current={cityHref(ctx, city.fld_city)}
-                options={stateCities
-                  .map((c) => ({ name: c.fld_city.trim(), href: cityHref(ctx, c.fld_city), count: c.hotel_count }))
-                  // two cities can share a name (and so a URL): list each URL once
-                  .filter((o, i, all) => all.findIndex((x) => x.href === o.href) === i)}
-              />
-            )}
           </div>
         </div>
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <aside className="lg:col-span-4 space-y-6">
+        <aside className="lg:col-span-4 min-w-0 space-y-6">
           {locations.length > 0 && (
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
               <h2 className="font-bold text-slate-900 text-sm">
@@ -572,7 +600,7 @@ export async function CityDirectoryView({ data, nav }: { data: CityResp | null; 
           <ReasonsCard />
         </aside>
 
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 min-w-0 space-y-6">
           {onFirstPage && cityBanner && (
             <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm h-52 bg-slate-200">
               <SafeImage src={cityBanner} alt={city.fld_city} loading="eager" className="w-full h-full object-cover" />
@@ -684,7 +712,7 @@ export async function LocationDirectoryView({ data, nav }: { data: LocationResp 
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <aside className="lg:col-span-4 space-y-6">
+        <aside className="lg:col-span-4 min-w-0 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
             <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-blue-600" /> Other Locations in {city.fld_city}
@@ -704,7 +732,7 @@ export async function LocationDirectoryView({ data, nav }: { data: LocationResp 
           <ReasonsCard />
         </aside>
 
-        <div className="lg:col-span-8 space-y-4">
+        <div className="lg:col-span-8 min-w-0 space-y-4">
           <h2 id="hotels" className="text-xl font-bold text-slate-900 scroll-mt-24">
             Hotels in {location_name} ({(hotels_meta?.total ?? hotels.length).toLocaleString()})
           </h2>

@@ -21,6 +21,7 @@ import {
   Utensils,
 } from "lucide-react";
 import SafeImage from "@/components/SafeImage";
+import { SHOW_MICROSITE_PACKAGES } from "@/lib/features";
 
 async function NoHotelFallback() {
   const ctx = await getServerHostContext();
@@ -179,7 +180,8 @@ export async function RoomsView({ bundle }: { bundle: GdsHotelBundle | null }) {
               const detailHref = hotelHref(ctx, hurl, `/room-detail/${slugify(roomName)}`, {
                 id: room.fld_id,
               });
-              const bookHref = hotelHref(ctx, hurl, "/book-now", { room_id: room.fld_id });
+              // Book Now goes to the hotel's Tariffs (enquiry) page for now.
+              const bookHref = hotelHref(ctx, hurl, "/room-tariff");
               const rate = room.fld_cont_sing > 0 ? room.fld_cont_sing : room.fld_rackrate_sing;
               return (
                 <div
@@ -341,10 +343,10 @@ export async function RoomDetailView({
                 title={`Enquire / Book ${roomName}`}
               />
               <Link
-                href={hotelHref(ctx, hurl, "/book-now", { room_id: activeRoom.fld_id })}
+                href={hotelHref(ctx, hurl, "/room-tariff")}
                 className="block w-full text-center py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-sm transition"
               >
-                Proceed to Direct Online Booking &rarr;
+                Book Now &rarr;
               </Link>
             </div>
           </div>
@@ -361,12 +363,14 @@ export async function RoomDetailView({
 export async function TariffsView({ bundle }: { bundle: GdsHotelBundle | null }) {
   if (!bundle) return <NoHotelFallback />;
   const ctx = await getServerHostContext();
-  const { hotel, tariffs, deals, rooms, meta_tags } = bundle;
+  const { hotel, meta_tags } = bundle;
   const hurl = hotel.fld_seourl || String(hotel.fld_id);
   const heading =
     meta_tags?.tariffs?.heading?.trim() ||
     `Affordable Luxury ${hotel.fld_hotelname} Tariff Rates ${hotel.city_name || ""}`;
 
+  // For now the Tariffs page (also the target of every "Book Now" button) shows only the enquiry form.
+  // The tariff / room-rate tables and deals are kept below in TariffTablesSection for later re-activation.
   return (
     <MicrositeShell bundle={bundle} activeNav="tariffs">
       <BreadcrumbBanner
@@ -374,14 +378,32 @@ export async function TariffsView({ bundle }: { bundle: GdsHotelBundle | null })
         homeHref={hotelHref(ctx, hurl, "/")}
         crumbs={[{ label: "Tariff" }]}
       />
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-10">
+      <section className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
         <div className="space-y-2">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">{heading}</h2>
+          <h2 className="text-xl sm:text-3xl font-extrabold text-slate-900">{heading}</h2>
           <p className="text-sm text-slate-600">
-            Check live room tariffs, rack rates, and special deals or send us an instant rate enquiry.
+            Send us your travel dates and requirements and our reservation team will share the best available rates.
           </p>
         </div>
+        <QueryForm
+          hotelId={hotel.fld_id}
+          hotelName={hotel.fld_hotelname}
+          cityName={hotel.city_name || ""}
+          stateId={hotel.fld_state}
+          title="Check Rates & Book Your Stay"
+        />
+      </section>
+    </MicrositeShell>
+  );
+}
 
+/** Tariff tables + deals previously shown on the Tariffs page. Not rendered for now; kept for future activation. */
+export async function TariffTablesSection({ bundle }: { bundle: GdsHotelBundle }) {
+  const ctx = await getServerHostContext();
+  const { hotel, tariffs, deals, rooms } = bundle;
+  const hurl = hotel.fld_seourl || String(hotel.fld_id);
+  return (
+    <div className="space-y-10">
         {tariffs.length > 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
             <table className="w-full text-sm text-left">
@@ -483,18 +505,7 @@ export async function TariffsView({ bundle }: { bundle: GdsHotelBundle | null })
             </div>
           </div>
         )}
-
-        <div className="max-w-2xl">
-          <QueryForm
-            hotelId={hotel.fld_id}
-            hotelName={hotel.fld_hotelname}
-            cityName={hotel.city_name || ""}
-            stateId={hotel.fld_state}
-            title="Request Custom Group or Corporate Tariff"
-          />
-        </div>
-      </section>
-    </MicrositeShell>
+    </div>
   );
 }
 
@@ -690,7 +701,8 @@ export async function PackagesView({ bundle }: { bundle: GdsHotelBundle | null }
       />
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-8">
         <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">{heading}</h2>
-        {packages.length > 0 ? (
+        {/* Packages listing disabled for now (records untouched): set SHOW_MICROSITE_PACKAGES to true to restore. */}
+        {SHOW_MICROSITE_PACKAGES && packages.length > 0 ? (
           <div className="space-y-6">
             {packages.map((pkg, idx) => (
               <PackageRow key={pkg.fld_id} pkg={pkg} idx={idx} hurl={hurl} ctx={ctx} />
